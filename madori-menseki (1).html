@@ -1,0 +1,3249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>間取り 面積計算ツール | Air Labo</title>
+<!-- PDF.js: 初回のみネット接続が必要。以降はブラウザキャッシュでオフライン動作 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Tesseract.js: 初回のみネット接続が必要。以降はブラウザキャッシュでオフライン動作 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#ffffff;--text:#1c1c1e;
+  --blue:#1c1c1e;--blue-dk:#3a3a3c;
+  --g1:#f2f2f7;--g2:#e5e5ea;--g3:#c7c7cc;--g4:#8e8e93;--g5:#48484a;
+  --bd:rgba(60,60,67,.18);
+  --sb:224px;
+  --r:10px;--r-sm:8px;--r-xs:6px;
+  --hd:44px;
+  --sh:0 4px 24px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.04);
+  --sh-pop:0 12px 40px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.06);
+}
+html,body{height:100%}
+body{font-family:-apple-system,'Hiragino Sans','SF Pro Text',sans-serif;
+  font-size:13px;background:var(--bg);color:var(--text);
+  display:flex;flex-direction:column;overflow:hidden;height:100dvh;
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+
+/* ── HEADER ─────────────────────────── */
+.hd{display:flex;align-items:center;padding:0 16px;height:var(--hd);
+  border-bottom:1px solid var(--bd);flex-shrink:0;gap:10px;
+  background:rgba(255,255,255,.85);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);z-index:600;position:relative}
+.hd-logo{font-size:7px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--g4);background:var(--g1);border:1px solid var(--bd);
+  padding:2px 6px;border-radius:4px;white-space:nowrap;flex-shrink:0}
+.hd-title{display:none}
+.hd-act{display:flex;gap:4px}
+
+.layout{display:flex;flex:1;overflow:hidden}
+
+/* ── SIDEBAR ─────────────────────────── */
+.sb{width:var(--sb);min-width:var(--sb);border-right:1px solid var(--bd);
+  display:flex;flex-direction:column;overflow:hidden;background:var(--g1)}
+.sb-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  display:flex;flex-direction:column}
+.sb-sec{padding:12px 16px;border-bottom:1px solid var(--bd);background:var(--bg);
+  flex-shrink:0}
+.step-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.step-num{width:22px;height:22px;border:1.5px solid var(--g3);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;flex-shrink:0;color:var(--g4);
+  transition:all .25s cubic-bezier(.4,0,.2,1)}
+.step-num.on{background:var(--blue);color:#fff;border-color:var(--blue);
+  box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.step-num.done{background:var(--g2);color:var(--g4);border-color:transparent}
+.step-ttl{font-size:12px;font-weight:600;letter-spacing:-.01em}
+
+/* ── STEP BUTTON ─────────────────────── */
+.step-btn{width:100%;height:44px;border-radius:var(--r);
+  font-size:13px;font-family:inherit;font-weight:600;letter-spacing:-.01em;
+  border:1.5px solid var(--bd);background:var(--bg);color:var(--text);
+  cursor:pointer;transition:all .15s;
+  display:flex;align-items:center;justify-content:center;gap:6px}
+.step-btn:hover{background:var(--g1)}
+.step-btn:active{opacity:.7;transform:scale(.98)}
+.step-btn.pri{background:var(--blue);color:#fff;border-color:var(--text)}
+.step-btn.pri:hover{background:var(--blue-dk)}
+.step-btn:disabled{color:var(--g3);border-color:var(--g2);cursor:default}
+
+/* ── STEP HINT ─────────────────────── */
+.step-hint{font-size:11px;color:var(--g4);margin-top:5px;line-height:1.5}
+
+/* ── BUTTONS ─────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  height:30px;padding:0 12px;border-radius:var(--r-sm);
+  font-size:11px;font-family:inherit;font-weight:500;
+  border:1px solid var(--bd);background:var(--bg);color:var(--text);
+  cursor:pointer;transition:all .12s;
+  white-space:nowrap;user-select:none;-webkit-user-select:none;letter-spacing:-.01em}
+.btn:hover:not(:disabled){background:var(--g1)}
+.btn:active:not(:disabled){opacity:.7;transform:scale(.97)}
+.btn:disabled{color:var(--g3);cursor:default;border-color:var(--g2)}
+.btn.pri{background:var(--blue);color:#fff;border-color:var(--text)}
+.btn.pri:hover:not(:disabled){background:var(--blue-dk)}
+.btn.sm{height:26px;padding:0 10px;font-size:10.5px}
+.btn.full{width:100%}
+.btn-row{display:flex;gap:6px}
+.btn.danger:hover:not(:disabled){color:#ff3b30;border-color:#ff3b30}
+
+/* ── INPUTS ─────────────────────────── */
+.fl{display:block;font-size:10px;font-weight:500;color:var(--g4);
+  margin-bottom:3px;letter-spacing:.01em;text-transform:uppercase}
+.fi{width:100%;height:36px;padding:0 10px;font-size:14px;font-family:inherit;
+  border:1px solid var(--bd);border-radius:var(--r-sm);
+  background:var(--g1);color:var(--text);outline:none;
+  transition:border-color .12s,box-shadow .12s}
+.fi:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,0,0,.08);background:var(--bg)}
+.fi-sm{height:32px;font-size:13px}
+select.fi{appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 0l4 4 4-4z' fill='%23aaa'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 8px center;padding-right:22px}
+
+/* ── NOTES ─────────────────────────── */
+.note{font-size:11px;color:var(--g5);line-height:1.5;padding:7px 9px;
+  background:var(--g1);border-radius:var(--r-xs);border-left:2.5px solid var(--g3)}
+.note.ok{border-left-color:#34c759;background:#f0fbf3;color:#1a6b2a}
+.note.go{border-left-color:var(--blue);background:#f0f6ff;color:var(--blue-dk)}
+.note.warn{border-left-color:#ff9500;background:#fffaf0;color:#7a4e00}
+.note.err{border-left-color:#ff3b30;background:#fff2f2;color:#900}
+
+/* ── TABS ─────────────────────────── */
+.tab-row{display:flex;background:var(--g2);border-radius:var(--r-sm);
+  padding:2px;gap:1px;margin-bottom:8px}
+.tab{flex:1;height:24px;font-size:10px;font-family:inherit;font-weight:500;
+  border:none;background:transparent;color:var(--g4);cursor:pointer;
+  border-radius:6px;transition:all .14s}
+.tab.on{background:var(--bg);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.tab-pane{display:none}.tab-pane.on{display:block}
+
+/* ── DIM LINE ─────────────────────── */
+.dim-box{background:var(--g1);border-radius:var(--r-sm);padding:8px;margin-bottom:7px}
+.dim-step{font-size:10px;color:var(--g5);line-height:1.6;margin-bottom:5px}
+.dim-step b{color:var(--text)}
+.dim-px{font-size:11px;color:var(--g4);margin-top:3px;min-height:16px;font-style:italic}
+
+/* ── PRESETS ─────────────────────── */
+.preset-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.preset{height:22px;padding:0 9px;font-size:10px;font-family:inherit;
+  border:none;border-radius:11px;
+  background:var(--g2);color:var(--g5);cursor:pointer;
+  transition:all .1s;font-weight:500}
+.preset:hover{background:var(--blue);color:#fff}
+.preset:active{opacity:.7}
+
+/* ── RANGE ─────────────────────────── */
+input[type=range]{width:100%;margin:4px 0 2px;accent-color:var(--blue);height:14px}
+.range-labels{display:flex;justify-content:space-between;font-size:8.5px;color:var(--g4)}
+
+/* ── ROOM LIST ─────────────────────── */
+.room-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:4px 8px;min-height:0}
+.room-empty{padding:18px 10px;text-align:center;font-size:11px;color:var(--g4);line-height:2}
+.ri{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:var(--r-xs);
+  cursor:default;transition:background .1s}
+.ri:hover{background:var(--g1)}
+.ri-swatch{width:10px;height:10px;flex-shrink:0;border-radius:3px;border:1px solid rgba(0,0,0,.1)}
+.ri-info{flex:1;min-width:0}
+.ri-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;letter-spacing:-.01em}
+.ri-area{font-size:10px;color:var(--g4);margin-top:1px}
+.ri-del{display:none;background:none;border:none;cursor:pointer;color:var(--g4);
+  font-size:15px;line-height:1;padding:2px 4px;border-radius:4px}
+.ri:hover .ri-del{display:block}.ri-del:hover{color:#ff3b30}
+
+/* ── TOTAL ─────────────────────────── */
+.total-box{padding:10px 16px;border-top:1px solid var(--bd);flex-shrink:0;background:var(--bg)}
+.total-lbl{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--g4);font-weight:600}
+.total-val{font-size:22px;font-weight:700;margin-top:3px;letter-spacing:-.04em}
+.total-sub{font-size:11px;color:var(--g4);margin-top:1px}
+
+/* ── ACTIONS (sidebar bottom) ────── */
+.sb-actions{padding:10px 16px 16px;border-top:1px solid var(--bd);
+  display:flex;gap:6px;flex-shrink:0;background:var(--bg)}
+.sb-actions .btn{flex:1;height:36px;font-size:11px}
+
+/* ── CANVAS ─────────────────────────── */
+.ca{flex:1;position:relative;overflow:hidden;
+  background:#e8e8ed;
+  background-image:linear-gradient(rgba(255,255,255,.5) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px);
+  background-size:20px 20px;cursor:grab}
+.ca.panning{cursor:grabbing}
+.ca.xhair{cursor:crosshair}
+.cc{position:absolute;transform-origin:0 0;
+  box-shadow:0 4px 32px rgba(0,0,0,.2),0 0 0 1px rgba(0,0,0,.07)}
+#ic{display:block}#oc{position:absolute;top:0;left:0;pointer-events:none}
+
+/* ── ZOOM LABEL ─────────────────────── */
+.zc{position:absolute;bottom:14px;right:14px;pointer-events:none}
+.zc-lbl{font-size:10px;color:var(--g4);background:rgba(255,255,255,.85);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--bd);border-radius:6px;padding:3px 8px;letter-spacing:.02em}
+
+/* ── UPLOAD PROMPT ─────────────────── */
+.up-wrap{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;pointer-events:none}
+.up-icon{width:64px;height:64px;border:1.5px dashed var(--g3);border-radius:16px;
+  display:flex;align-items:center;justify-content:center;color:var(--g3);font-size:28px}
+.up-text{font-size:12px;color:var(--g4);text-align:center;line-height:2}
+
+/* ── MODE BADGE ─────────────────────── */
+.mbadge{position:fixed;top:54px;right:16px;padding:3px 10px;
+  font-size:9px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;
+  background:rgba(28,28,30,.85);backdrop-filter:blur(8px);
+  color:#fff;border-radius:20px;display:none;pointer-events:none;z-index:410}
+
+/* ── LOUPE ─────────────────────────── */
+#loupe{position:absolute;pointer-events:none;display:none;
+  border:2px solid rgba(0,0,0,.4);border-radius:50%;
+  box-shadow:0 3px 12px rgba(0,0,0,.25);z-index:200}
+
+/* ── TALLY BAR ─────────────────────── */
+.tally-bar{
+  position:fixed;bottom:28px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;
+  background:rgba(255,255,255,.95);backdrop-filter:saturate(180%) blur(16px);
+  -webkit-backdrop-filter:saturate(180%) blur(16px);
+  border:1px solid var(--bd);border-radius:14px;
+  padding:8px 14px;box-shadow:var(--sh-pop);z-index:400;white-space:nowrap
+}
+.tally-area{font-size:18px;font-weight:700;letter-spacing:-.04em}
+.tally-sub{font-size:11px;color:var(--g4)}
+.tally-n{font-size:11px;color:var(--g4);padding:0 10px;border-left:1px solid var(--bd)}
+
+/* ── POPUP room name ─────────────── */
+.pop{position:fixed;z-index:500;
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(255,255,255,.97);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border:1px solid var(--bd);border-radius:14px;
+  padding:16px 18px;width:240px;box-shadow:var(--sh-pop);display:none;
+  user-select:none}
+.pop-ttl{font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--g4);margin-bottom:8px;font-weight:600;
+  cursor:grab;display:flex;align-items:center;gap:4px}
+.pop-ttl:active{cursor:grabbing}
+.pop-ttl::before{content:'⠿';font-size:12px;opacity:.4}
+.pop-area{font-size:26px;font-weight:700;line-height:1;letter-spacing:-.04em;color:var(--text)}
+.pop-tatami{font-size:12px;color:var(--g4);margin-top:4px;margin-bottom:4px}
+.pop-dims{font-size:11px;color:var(--g5);margin-bottom:10px;
+  background:var(--g1);border-radius:6px;padding:5px 8px;
+  letter-spacing:.02em;line-height:1.7}
+
+/* ── DIM DETECT POPUP ─────────────── */
+.dpop{position:fixed;z-index:510;
+  background:rgba(255,255,255,.98);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border:1px solid var(--bd);border-radius:14px;
+  padding:12px 14px 10px;width:200px;
+  box-shadow:var(--sh-pop);display:none}
+.dpop-header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px}
+.dpop-ttl{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--g4)}
+.dpop-px{font-size:14px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+.dpop-hint{font-size:10px;color:var(--g4);margin-bottom:7px;line-height:1.4}
+.dpop-row{display:flex;align-items:center;gap:5px;margin-bottom:7px}
+.dpop-input{flex:1;height:36px;padding:0 9px;font-size:16px;font-family:inherit;
+  border:1.5px solid var(--bd);border-radius:var(--r-sm);background:var(--g1);
+  color:var(--text);outline:none;transition:border-color .12s,box-shadow .12s;min-width:0}
+.dpop-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,0,0,.08);background:var(--bg)}
+.dpop-unit{font-size:11px;color:var(--g4);white-space:nowrap}
+.dpop-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.chip{height:22px;padding:0 8px;font-size:10px;font-family:inherit;
+  border:1px solid var(--bd);border-radius:11px;
+  background:var(--g1);color:var(--g5);cursor:pointer;transition:all .1s;white-space:nowrap}
+.chip:hover{background:var(--blue);color:#fff;border-color:var(--text)}
+.dpop-retry{display:block;width:100%;height:28px;
+  font-size:10px;font-family:inherit;color:var(--g4);
+  background:none;border:none;cursor:pointer;text-align:center;
+  border-top:1px solid var(--bd);padding-top:7px;margin-top:2px;
+  transition:color .12s}
+.dpop-retry:hover{color:var(--text)}
+
+/* ── HINT TEXT ─────────────────────── */
+.hint-txt{font-size:10px;color:var(--g4);margin-top:4px;line-height:1.5}
+
+/* ── CONFIRM DLG ─────────────────── */
+.cdlg{position:fixed;z-index:520;
+  background:rgba(255,255,255,.97);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border:1px solid var(--bd);border-radius:14px;
+  padding:16px;width:260px;box-shadow:var(--sh-pop);
+  display:none;top:50%;left:50%;transform:translate(-50%,-50%)}
+.cdlg-msg{font-size:13px;line-height:1.6;margin-bottom:12px}
+
+/* ── STATUS BAR ─────────────────── */
+.sbar{height:22px;display:flex;align-items:center;padding:0 14px;gap:14px;
+  border-top:1px solid var(--bd);font-size:10px;color:var(--g4);
+  flex-shrink:0;letter-spacing:.01em;background:var(--g1)}
+
+/* ── CANVAS TOOLBAR ─────────────── */
+.ctbar{
+  position:fixed;top:var(--hd);left:50%;transform:translateX(-50%);
+  margin-top:8px;
+  display:flex;align-items:center;gap:2px;
+  background:rgba(255,255,255,.95);backdrop-filter:saturate(180%) blur(16px);
+  -webkit-backdrop-filter:saturate(180%) blur(16px);
+  border:1px solid rgba(0,0,0,.08);border-radius:14px;
+  padding:4px 6px;box-shadow:0 4px 20px rgba(0,0,0,.1);
+  z-index:400;white-space:nowrap;pointer-events:auto}
+.ctbar-btn{display:inline-flex;align-items:center;gap:5px;
+  height:36px;padding:0 14px;border-radius:10px;
+  font-size:12px;font-family:inherit;font-weight:500;letter-spacing:-.01em;
+  border:none;background:transparent;color:var(--text);
+  cursor:pointer;transition:all .1s;user-select:none;-webkit-user-select:none}
+.ctbar-btn:hover{background:var(--g1)}
+.ctbar-btn:active{opacity:.7;transform:scale(.96)}
+.ctbar-btn.active{background:var(--blue);color:#fff}
+.ctbar-btn.active:hover{background:var(--blue-dk)}
+.ctbar-btn.sm{height:32px;padding:0 11px;font-size:11px}
+.ctbar-btn.done{background:var(--text);color:#fff}
+.ctbar-btn.done:hover{background:#1a1a1a}
+.ctbar-btn.danger{background:none;color:var(--text)}
+.ctbar-btn.danger:hover{color:#ff3b30}
+.ctbar-sep{width:1px;height:20px;background:var(--bd);margin:0 3px;flex-shrink:0}
+.ctbar-sel{height:32px;padding:0 8px;font-size:11px;font-family:inherit;
+  border:1px solid var(--bd);border-radius:8px;background:var(--g1);
+  color:var(--text);outline:none;cursor:pointer}
+.ctbar-note{font-size:10px;color:var(--g4);padding:0 5px;letter-spacing:.01em}
+.ctbar-split{display:contents}
+
+/* ── MISC ─────────────────────────── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--g3);border-radius:3px}
+.ca.drag-over::after{content:'ドロップして開く';position:absolute;inset:0;
+  background:rgba(0,0,0,.03);display:flex;align-items:center;
+  justify-content:center;font-size:16px;font-weight:600;color:var(--blue);pointer-events:none;
+  border-radius:4px;border:2px dashed var(--blue)}
+
+/* ── PRINT ─────────────────────────── */
+@media print{
+  .sb,.hd-act,.sbar,.zc,.sb-actions{display:none!important}
+  .layout{display:block}.ca{overflow:visible;height:auto}
+  .cc{position:static;transform:none!important;box-shadow:none}
+  .mbadge,.pop,.loupe,.cdlg,.dpop,.ctbar,.tally-bar{display:none!important}
+  body{overflow:visible;height:auto}
+}
+
+/* ── MOBILE ─────────────────────────── */
+#sbToggle{display:none}
+@media(max-width:767px){
+  :root{--hd:44px}
+  body{overflow:hidden;height:100dvh}
+  .hd{padding:0 14px}
+  /* headerのアクションボタンはモバイルでは非表示（サイドバーに移動） */
+  .hd-act{display:none}
+
+  #sbToggle{display:flex;align-items:center;justify-content:center;
+    width:36px;height:36px;border:none;border-radius:10px;
+    background:transparent;font-size:20px;cursor:pointer;flex-shrink:0;margin-left:2px;
+    -webkit-tap-highlight-color:transparent}
+  #sbToggle:active{background:var(--g2)}
+  #sbToggle.active{color:var(--text)}
+
+  .layout{flex-direction:column;position:relative}
+  .ca{flex:1;min-height:0}
+
+  /* bottom sheet */
+  .sb{position:fixed;bottom:0;left:0;right:0;
+    width:100%;height:auto;
+    /* 正確にスクロール可能な高さを計算 */
+    max-height:calc(100dvh - var(--hd) - 8px);
+    border-right:none;border-top:1px solid var(--bd);
+    border-radius:20px 20px 0 0;
+    transform:translateY(100%);
+    transition:transform .28s cubic-bezier(.4,0,.2,1);
+    z-index:450;background:var(--g1);
+    overflow:hidden;
+    box-shadow:0 -8px 40px rgba(0,0,0,.15)}
+  /* sb-bodyでスクロール、pb-safeでホームバー対応 */
+  .sb .sb-body{overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+  .sb.open{transform:translateY(0)}
+  .sb::before{content:'';display:block;width:40px;height:4px;border-radius:2px;
+    background:var(--g3);margin:10px auto 2px;flex-shrink:0}
+
+  /* overlayはヘッダーより下から開始 */
+  #sbOverlay{display:none;position:fixed;top:var(--hd);left:0;right:0;bottom:0;
+    background:rgba(0,0,0,.25);z-index:440;backdrop-filter:blur(2px)}
+  #sbOverlay.show{display:block}
+
+  /* tally */
+  .tally-bar{
+    bottom:calc(env(safe-area-inset-bottom) + 16px);
+    left:12px;right:12px;transform:none;
+    flex-wrap:wrap;gap:8px;padding:12px 14px;border-radius:16px}
+  .tally-area{font-size:22px}
+  .tally-bar .btn-row{width:100%}
+  .tally-bar .btn-row .btn{flex:1;height:44px;font-size:13px;border-radius:var(--r)}
+
+  /* ctbar */
+  .ctbar{top:var(--hd);margin-top:10px}
+  
+  /* tap targets */
+  .btn{height:40px;font-size:13px;padding:0 14px}
+  .btn.sm{height:34px;font-size:12px;padding:0 12px}
+  .step-btn{height:48px;font-size:14px}
+
+  /* popups */
+  .pop-area{font-size:30px}
+  .pop-tatami{font-size:14px}
+  .dpop{width:calc(100% - 48px);max-width:280px;
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%)}
+  .dpop-input{height:44px!important;font-size:16px!important}
+  .fi,.fi-sm{font-size:16px!important;height:44px!important}
+  .cdlg{width:calc(100% - 40px);max-width:340px}
+
+  .sb-sec{padding:12px 16px}
+  .sb-actions{padding:12px 16px calc(env(safe-area-inset-bottom) + 12px)}
+  .sb-actions .btn{height:44px;font-size:13px}
+  .sbar{display:none}
+  #loupe{display:none!important}
+  .mbadge{top:calc(var(--hd) + 62px)}
+}
+/* ── DIM OCR PANEL ─────────────────── */
+.dimocr-panel{
+  position:fixed;bottom:100px;left:50%;transform:translateX(-50%);
+  background:rgba(255,255,255,.97);backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  border:1px solid var(--bd);border-radius:14px;
+  width:300px;padding:12px 14px 14px;
+  box-shadow:var(--sh-pop);z-index:450}
+.dimocr-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.dimocr-ttl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--g4)}
+.dimocr-close{background:none;border:none;cursor:pointer;color:var(--g4);font-size:16px;
+  line-height:1;padding:0 2px;border-radius:4px}
+.dimocr-close:hover{color:var(--text)}
+.dimocr-row{display:flex;align-items:baseline;justify-content:space-between;
+  padding:5px 0;border-bottom:1px solid var(--g1)}
+.dimocr-row:last-of-type{border-bottom:none}
+.dimocr-label{font-size:10px;color:var(--g4);min-width:24px}
+.dimocr-nums{font-size:11px;color:var(--g5);flex:1;padding:0 6px}
+.dimocr-val{font-size:14px;font-weight:700;letter-spacing:-.02em}
+.dimocr-total{margin-top:8px;padding:8px;background:var(--g1);border-radius:8px;
+  display:flex;align-items:baseline;gap:8px}
+.dimocr-area{font-size:22px;font-weight:700;letter-spacing:-.04em}
+.dimocr-sub{font-size:11px;color:var(--g4)}
+.dimocr-actions{display:flex;gap:6px;margin-top:10px}
+.dimocr-actions .btn{flex:1;height:36px}
+.dimocr-val.warn{color:#b06000}
+.dimocr-spinner{text-align:center;padding:16px 0;font-size:11px;color:var(--g4)}
+.dimocr-warn{font-size:10px;color:#b06000;background:#fff8f0;border-radius:6px;
+  padding:5px 8px;margin-top:6px;line-height:1.5}
+@media(max-width:767px){
+  .dimocr-panel{left:12px;right:12px;width:auto;transform:none;
+    bottom:calc(env(safe-area-inset-bottom) + 96px)}
+}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <div class="hd-logo">Air Labo</div>
+  <div style="flex:1"></div>
+  <div class="hd-act">
+    <button class="btn" id="csvBtnHd" disabled>↓ CSV</button>
+    <button class="btn danger" id="resetBtnHd">リセット</button>
+  </div>
+  <button id="sbToggle" title="メニュー">☰</button>
+</div>
+
+<div id="sbOverlay"></div>
+<div class="layout">
+  <aside class="sb">
+    <div class="sb-body">
+
+    <!-- STEP 1 -->
+    <div class="sb-sec" id="sec1">
+      <input type="file" id="fileIn" accept="image/*,.pdf,application/pdf" style="display:none">
+      <button class="step-btn" id="openBtn">ファイルを開く</button>
+      <div class="step-hint">JPG / PNG / PDF・ドロップも可</div>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="sb-sec" id="sec2">
+      <div class="step-row">
+        <div class="step-num" id="sn2">2</div>
+        <div class="step-ttl">寸法線をクリック</div>
+      </div>
+      <div id="calibNote" class="step-hint" style="color:var(--g3)">図面を添付後に操作できます</div>
+
+      <div id="calibUI" style="display:none">
+        <div id="paneDim" style="display:block!important">
+          <button class="step-btn pri" id="dimStartBtn">寸法線をクリック</button>
+          <div class="step-hint" id="dimPxInfo"></div>
+          <div id="dimInstrNote" style="display:none"></div>
+          <div id="dimInputWrap" style="display:none"></div>
+          <div id="dimResult" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- hidden JS stubs -->
+    <div style="display:none">
+      <div class="step-num" id="sn1"></div>
+      <div id="sec3"></div>
+      <div class="step-num" id="sn3"></div>
+      <div id="measureNote"></div>
+      <button id="tabDim"></button><button id="tabAuto"></button><button id="tabMan"></button>
+      <div id="paneAuto"></div><div id="paneMan"></div>
+      <select id="autoScale"><option value="50" selected>1:50</option></select>
+      <select id="autoModule"><option value="910" selected>910mm</option></select>
+      <button id="autoDetectBtn"></button>
+      <div id="progWrap"><div id="progBar"></div><div id="progTxt"></div></div>
+      <div id="autoResult"></div>
+      <div id="confWrap"><div id="confBar"></div><span id="confVal"></span></div>
+      <select id="manScale"><option value="50" selected></option><option value=""></option></select>
+      <div id="manScaleCustom"><input id="manScaleN"></div>
+      <input id="manPaperLen"><button id="manScaleApply"></button>
+      <div id="manScaleResult"></div>
+      <div id="tabManScale"></div><div id="tabManPts"></div>
+      <div id="paneManScale"></div><div id="paneManPts"></div>
+      <input id="realLen"><button id="calibStartBtn"></button><button id="calibClearBtn"></button>
+      <div id="calibDetail"></div>
+      <input type="range" id="thresh" min="80" max="250" value="200">
+      <span id="threshNum">200</span>
+      <input type="number" id="dimValue"><button id="dimApplyBtn"></button>
+      <div id="measureTools"></div>
+    </div>
+
+    <div class="room-scroll" id="roomList">
+      <div class="room-empty">部屋をクリックすると<br>ここに追加されます</div>
+    </div>
+
+    <div class="total-box" id="totalBox" style="display:none">
+      <div class="total-lbl">合計面積</div>
+      <div class="total-val" id="totalVal">0.00 ㎡</div>
+      <div class="total-sub" id="totalSub"></div>
+    </div>
+
+    </div><!-- /sb-body -->
+
+    <!-- アクションボタン（常に最下部、スクロール外） -->
+    <div class="sb-actions">
+      <button class="btn" id="csvBtn" disabled>↓ CSV</button>
+      <button class="btn danger" id="resetBtn">リセット</button>
+    </div>
+  </aside>
+
+  <!-- CANVAS -->
+  <div class="ca" id="ca">
+    <div class="up-wrap" id="upPrompt">
+      <div class="up-icon">＋</div>
+      <div class="up-text">図面画像をドラッグ&ドロップ<br>または「ファイルを開く」<br><span style="font-size:9.5px;color:var(--g3)">JPG / PNG / PDF 対応</span></div>
+    </div>
+    <div class="cc" id="cc" style="display:none">
+      <canvas id="ic"></canvas>
+      <canvas id="oc"></canvas>
+    </div>
+    <div class="zc" id="zcWrap" style="display:none">
+      <div class="zc-lbl" id="zLbl">100%</div>
+    </div>
+    <div class="mbadge" id="badge">MEASURE</div>
+    <canvas id="loupe" width="140" height="140"></canvas>
+  </div>
+</div>
+
+<!-- CANVAS TOOLBAR (step 3 tools) — fixed, outside overflow:hidden -->
+<div class="ctbar" id="ctbar" style="display:none">
+  <button class="ctbar-btn" id="gridBtn" title="方眼グリッド表示">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M1 1h11v11H1z M1 4.7h11 M1 8.3h11 M4.7 1v11 M8.3 1v11" stroke="currentColor" stroke-width="1.2"/></svg>
+    方眼
+  </button>
+  <div class="ctbar-sep"></div>
+  <button class="ctbar-btn" id="polyBtn" title="頂点指定ポリゴン">
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><polygon points="6.5,1 12,9 1,9" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    ポリゴン
+  </button>
+  <div class="ctbar-sep"></div>
+  <span style="font-size:10px;color:var(--g4);padding:0 4px">右ドラッグ: 分割線</span>
+  <div class="ctbar-split" id="ctbarSplit" style="display:none">
+    <div class="ctbar-sep"></div>
+    <button class="ctbar-btn sm" id="splitUndoBtn">↩ 戻す</button>
+  </div>
+  <div class="ctbar-note" id="splitNote" style="display:none">ドラッグで線を引く</div>
+  <!-- polygon sub-bar -->
+  <div id="ctbarPoly" style="display:none;align-items:center;gap:6px">
+    <div class="ctbar-sep"></div>
+    <span class="ctbar-note" id="polyNote">頂点をクリック</span>
+    <button class="ctbar-btn sm" id="polyUndoBtn">↩ 1点戻す</button>
+    <button class="ctbar-btn sm done" id="polyCloseBtn">閉じる ✓</button>
+    <button class="ctbar-btn sm danger" id="polyCancelBtn">✕ キャンセル</button>
+  </div>
+</div>
+
+<!-- TALLY BAR — fixed, outside overflow:hidden -->
+<div class="tally-bar" id="tallyBar" style="display:none">
+  <span class="tally-area" id="tallyArea">0.00 ㎡</span>
+  <span class="tally-sub" id="tallyTatami">0.0 畳</span>
+  <span class="tally-n" id="tallyN">0か所</span>
+  <div class="btn-row">
+    <button class="btn sm" id="tallyUndo" disabled>↩ 戻す</button>
+    <button class="btn sm pri" id="tallyConfirm" disabled>確定 →</button>
+    <button class="btn sm" id="tallyCancel">✕</button>
+  </div>
+</div>
+
+<div class="dpop" id="dpop">
+  <div class="dpop-header">
+    <span class="dpop-ttl">寸法線を検出</span>
+    <span class="dpop-px" id="dpopPx">—</span>
+  </div>
+  <div class="dpop-hint" id="dpopHint">記載の寸法値(mm)を入力</div>
+  <div class="dpop-row">
+    <input type="number" class="dpop-input" id="dpopVal" placeholder="2730" min="1">
+    <span class="dpop-unit">mm</span>
+    <button class="btn sm pri" id="dpopApply">適用</button>
+  </div>
+  <div class="dpop-chips">
+    <button class="chip" onclick="setDpopVal(910)">910</button>
+    <button class="chip" onclick="setDpopVal(1820)">1820</button>
+    <button class="chip" onclick="setDpopVal(2730)">2730</button>
+    <button class="chip" onclick="setDpopVal(3640)">3640</button>
+    <button class="chip" onclick="setDpopVal(5460)">5460</button>
+  </div>
+  <button class="dpop-retry" id="dpopRetry">やり直す</button>
+</div>
+
+<!-- 部屋計測ポップアップ — fixed, outside overflow:hidden -->
+<div class="pop" id="pop">
+  <div class="pop-ttl">計測結果</div>
+  <!-- 面積ソース切替 -->
+  <div id="areaSrcRow" style="display:flex;gap:4px;margin-bottom:6px">
+    <button id="srcPixBtn" class="btn sm" style="flex:1;font-size:10px;padding:4px 2px">塗面積</button>
+    <button id="srcDimBtn" class="btn sm" style="flex:1;font-size:10px;padding:4px 2px">寸法計算</button>
+    <button id="srcGridBtn" class="btn sm" style="flex:1;font-size:10px;padding:4px 2px">マス計算</button>
+  </div>
+  <div class="pop-area" id="popArea">—</div>
+  <div class="pop-tatami" id="popTatami">—</div>
+  <!-- 寸法調整UI -->
+  <div id="dimAdj" style="display:none;margin-bottom:8px">
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px">
+      <span style="font-size:10px;color:var(--g4);width:20px">横</span>
+      <button class="btn sm" id="adjWm" style="padding:2px 7px;font-size:13px;min-width:28px">−</button>
+      <span id="adjWval" style="font-size:13px;font-weight:600;min-width:44px;text-align:center"></span>
+      <button class="btn sm" id="adjWp" style="padding:2px 7px;font-size:13px;min-width:28px">＋</button>
+      <span style="font-size:10px;color:var(--g4)">mm</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px">
+      <span style="font-size:10px;color:var(--g4);width:20px">縦</span>
+      <button class="btn sm" id="adjHm" style="padding:2px 7px;font-size:13px;min-width:28px">−</button>
+      <span id="adjHval" style="font-size:13px;font-weight:600;min-width:44px;text-align:center"></span>
+      <button class="btn sm" id="adjHp" style="padding:2px 7px;font-size:13px;min-width:28px">＋</button>
+      <span style="font-size:10px;color:var(--g4)">mm</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;margin-top:2px">
+      <div id="adjResult" style="font-size:11px;color:var(--g4);flex:1"></div>
+      <button id="ocrDimBtn" class="btn sm" style="font-size:10px;padding:2px 8px;white-space:nowrap">OCR読取</button>
+    </div>
+  </div>
+  <!-- マス計算UI -->
+  <div id="gridAdj" style="display:none;margin-bottom:8px">
+    <div style="display:flex;align-items:center;gap:4px;margin-bottom:5px">
+      <span style="font-size:10px;color:var(--g4);width:34px">粒度</span>
+      <button class="btn sm" id="gs910" style="flex:1;font-size:10px;padding:3px 2px">910粗</button>
+      <button class="btn sm" id="gs455" style="flex:1;font-size:10px;padding:3px 2px">455精</button>
+    </div>
+    <div id="gridInfo" style="font-size:11px;color:var(--g4);line-height:1.6"></div>
+  </div>
+  <label class="fl">部屋名（任意）<span id="nameOcrStatus" style="color:var(--g4);font-size:9px;margin-left:4px"></span></label>
+  <input type="text" class="fi fi-sm" id="roomName" placeholder="例: LDK, 主寝室, 洋室A">
+  <div class="btn-row" style="margin-top:9px">
+    <button class="btn pri" id="addBtn" style="flex:1">追加</button>
+    <button class="btn" id="cancelBtn">キャンセル</button>
+  </div>
+</div>
+
+<div class="cdlg" id="cdlg">
+  <div class="cdlg-msg" id="cdlgMsg"></div>
+  <div class="btn-row">
+    <button class="btn pri" id="cdlgOk" style="flex:1">OK</button>
+    <button class="btn" id="cdlgCancel">キャンセル</button>
+  </div>
+</div>
+
+<div class="sbar">
+  <span id="sMsgEl">図面ファイルを開いてください</span>
+  <span id="sCoordEl"></span>
+  <span id="sScaleEl"></span>
+</div>
+
+<script>
+'use strict';
+
+// ── STATE ────────────────────────────────
+let imgData=null,imgW=0,imgH=0;
+let mode='idle'; // idle | dimline | calibrate | measure | splitline | rectselect
+let calibPts=[];
+let pixPerMm=null;
+let rooms=[],roomSeq=0;
+let _pdfTextItems=null; // PDFテキストアイテム（ベクターPDF時）
+let thresh=200;
+let vx=0,vy=0,vz=1,panStart=null;
+let detectedDimLine=null;
+// Pending selection (additive clicks)
+let pendingRegions=[];
+let pendingMask=null;
+let pendingPxCount=0;
+// Split lines
+let splitLines=[];
+let userWalls=null;
+let splitPt1=null;
+let splitLineWidth=4;
+let splitDragging=false;
+let splitSnapTarget=null;   // {x,y,snapped} — live snap preview
+// Rect select
+let rectStart=null;         // {x,y} image coords
+let rectCurrent=null;
+
+const PAL=[[140,140,140],[100,100,100],[170,170,170],[65,65,65],
+           [195,195,195],[115,115,115],[80,80,80],[155,155,155]];
+const FILL_A=110, LSIZ=140, LZOOM=6, SNAP_R=12;
+
+// ── DOM ──────────────────────────────────
+const $=id=>document.getElementById(id);
+const fileIn=$('fileIn'),openBtn=$('openBtn');
+const calibNote=$('calibNote'),calibUI=$('calibUI');
+const dimStartBtn=$('dimStartBtn'),dimPxInfo=$('dimPxInfo');
+const dimInstrNote=$('dimInstrNote'),dimInputWrap=$('dimInputWrap');
+const dimValue=$('dimValue'),dimApplyBtn=$('dimApplyBtn'),dimResult=$('dimResult');
+const dpop=$('dpop'),dpopPx=$('dpopPx'),dpopHint=$('dpopHint');
+const dpopVal=$('dpopVal'),dpopApply=$('dpopApply'),dpopRetry=$('dpopRetry');
+const autoDetectBtn=$('autoDetectBtn'),progWrap=$('progWrap'),progBar=$('progBar'),progTxt=$('progTxt');
+const autoResult=$('autoResult'),confWrap=$('confWrap'),confBar=$('confBar'),confVal=$('confVal');
+const manScale=$('manScale'),manScaleCustom=$('manScaleCustom'),manScaleN=$('manScaleN');
+const manPaperLen=$('manPaperLen'),manScaleApply=$('manScaleApply'),manScaleResult=$('manScaleResult');
+const realLen=$('realLen'),calibStartBtn=$('calibStartBtn'),calibClearBtn=$('calibClearBtn');
+const calibDetail=$('calibDetail');
+const threshRng=$('thresh'),threshNum=$('threshNum');
+const measureNote=$('measureNote'),measureTools=$('measureTools');
+const ctbar=$('ctbar');
+// rectSelectBtn / splitLineBtn removed
+// splitPanel is the hidden stub; ctbarSplit is the real canvas toolbar element
+const splitPanel={style:{display:'none'}}; // stub — not used for display
+function ctbarSplit(){return $('ctbarSplit');}
+const splitNote=$('splitNote');
+const splitUndoBtn=$('splitUndoBtn');
+let splitWidthSel={value:'4'},splitClearBtn={onclick:null}; // removed from UI
+const tallyBar=$('tallyBar'),tallyArea=$('tallyArea'),tallyTatami=$('tallyTatami'),tallyN=$('tallyN');
+const tallyUndo=$('tallyUndo'),tallyConfirm=$('tallyConfirm'),tallyCancel=$('tallyCancel');
+const roomList=$('roomList'),totalBox=$('totalBox'),totalVal=$('totalVal'),totalSub=$('totalSub');
+// サイドバーボタン（モバイル含む全デバイス）
+const csvBtn=$('csvBtn'),resetBtn=$('resetBtn');
+const printBtn={disabled:false,onclick:null};
+// ヘッダーボタン（デスクトップのみ表示）
+const csvBtnHd=$('csvBtnHd'),resetBtnHd=$('resetBtnHd');
+const printBtnHd={disabled:false,onclick:null};
+function setCsvPrintDisabled(v){
+  [csvBtn,csvBtnHd].forEach(b=>{if(b)b.disabled=v;});
+  [printBtn,printBtnHd].forEach(b=>{if(b)b.disabled=v;});
+}
+const upPrompt=$('upPrompt'),cc=$('cc'),ca=$('ca');
+const ic=$('ic'),oc=$('oc');
+const zcWrap=$('zcWrap'),zLbl=$('zLbl');
+const badge=$('badge'),loupe=$('loupe');
+const pop=$('pop'),popArea=$('popArea'),popTatami=$('popTatami');
+const roomName=$('roomName'),addBtn=$('addBtn'),cancelBtn=$('cancelBtn');
+const cdlg=$('cdlg'),cdlgMsg=$('cdlgMsg'),cdlgOk=$('cdlgOk'),cdlgCancel=$('cdlgCancel');
+const sMsgEl=$('sMsgEl'),sCoordEl=$('sCoordEl'),sScaleEl=$('sScaleEl');
+const sn1=$('sn1'),sn2=$('sn2'),sn3=$('sn3');
+const sbToggle=$('sbToggle'),sbOverlay=$('sbOverlay'),sb=document.querySelector('.sb');
+const lctx=loupe.getContext('2d');
+const ictx=ic.getContext('2d',{willReadFrequently:true});
+const octx=oc.getContext('2d');
+
+// ── UTILS ─────────────────────────────────
+function confirm2(msg,onOk){
+  cdlgMsg.textContent=msg;cdlg.style.display='block';
+  cdlgOk.onclick=()=>{cdlg.style.display='none';onOk();};
+  cdlgCancel.onclick=()=>{cdlg.style.display='none';};
+}
+function status(m){sMsgEl.textContent=m;}
+window.setDimVal=v=>{dimValue.value=String(v);};
+window.setManPaper=v=>{manPaperLen.value=String(v);};
+window.setRealLen=v=>{realLen.value=String(v);};
+window.setDpopVal=v=>{dpopVal.value=String(v);dpopVal.focus();};
+
+// ── TABS ──────────────────────────────────
+function switchTab(t){
+  ['dim','auto','man'].forEach(n=>{
+    $('tab'+n.charAt(0).toUpperCase()+n.slice(1)).className=t===n?'tab on':'tab';
+    $('pane'+n.charAt(0).toUpperCase()+n.slice(1)).className=t===n?'tab-pane on':'tab-pane';
+  });
+  if(t==='dim'&&mode==='calibrate'){setMode('idle');}
+}
+function switchManTab(t){
+  $('tabManScale').className=t==='scale'?'tab on':'tab';
+  $('tabManPts').className=t==='pts'?'tab on':'tab';
+  $('paneManScale').className=t==='scale'?'tab-pane on':'tab-pane';
+  $('paneManPts').className=t==='pts'?'tab-pane on':'tab-pane';
+}
+window.switchTab=switchTab;
+window.switchManTab=switchManTab;
+
+// ── INIT ──────────────────────────────────
+function init(){
+  openBtn.onclick=()=>fileIn.click();
+  fileIn.onchange=e=>{if(e.target.files[0])loadImg(e.target.files[0]);};
+  ['dragover','drop'].forEach(ev=>document.body.addEventListener(ev,e=>e.preventDefault()));
+  ca.addEventListener('dragenter',()=>ca.classList.add('drag-over'));
+  ca.addEventListener('dragleave',e=>{if(!ca.contains(e.relatedTarget))ca.classList.remove('drag-over');});
+  ca.addEventListener('dragover',e=>e.preventDefault());
+  ca.addEventListener('drop',e=>{
+    ca.classList.remove('drag-over');
+    const f=e.dataTransfer.files[0];
+    if(f&&(f.type.startsWith('image/')||f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf')))loadImg(f);
+  });
+  document.body.addEventListener('drop',e=>{
+    const f=e.dataTransfer.files[0];
+    if(f&&(f.type.startsWith('image/')||f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf')))loadImg(f);
+  });
+  ca.addEventListener('mousedown',onPanStart);
+  document.addEventListener('mousemove',onPanMove);
+  document.addEventListener('mouseup',onPanEnd);
+  ca.addEventListener('wheel',onWheel,{passive:false});
+  cc.addEventListener('click',onCCClick);
+  cc.addEventListener('mousemove',onCCMove);
+  cc.addEventListener('mouseleave',()=>{loupe.style.display='none';sCoordEl.textContent='';});
+
+  // Dim line tab
+  dimStartBtn.onclick=startDimMode;
+  dimApplyBtn.onclick=applyDimFromSidebar;
+  dimValue.onkeydown=e=>{if(e.key==='Enter')applyDimFromSidebar();};
+  dpopApply.onclick=applyDimFromPopup;
+  dpopVal.onkeydown=e=>{if(e.key==='Enter')applyDimFromPopup();};
+  dpopRetry.onclick=()=>{dpop.style.display='none';detectedDimLine=null;redraw();startDimMode();};
+
+  // Auto tab
+  autoDetectBtn.onclick=runAutoDetect;
+
+  // Manual tab
+  manScale.onchange=()=>{manScaleCustom.style.display=manScale.value?'none':'block';};
+  manScaleApply.onclick=applyManScale;
+  calibStartBtn.onclick=startCalib;
+  calibClearBtn.onclick=()=>clearCalib();
+
+  threshRng.oninput=()=>{thresh=parseInt(threshRng.value);threshNum.textContent=thresh;redraw();};
+  splitUndoBtn.onclick=undoLastSplitLine;
+  $('gridBtn').onclick=()=>{
+    if(!_gridPitch&&!detectGrid()){status('⚠ 先にキャリブレーションを完了してください');return;}
+    _gridShow=!_gridShow;
+    $('gridBtn').classList.toggle('active',_gridShow);
+    redraw();
+    status(_gridShow?`方眼グリッド表示 (910mm = ${_gridPitch.toFixed(1)}px)`:'方眼グリッド非表示');
+  };
+  $('polyBtn').onclick=()=>{mode==='polygon'?exitPolyMode():startPolyMode();};
+  $('polyUndoBtn').onclick=()=>{if(polyVerts.length){polyVerts.pop();redraw();}};
+  $('polyCloseBtn').onclick=closePolygon;
+  $('polyCancelBtn').onclick=exitPolyMode;
+  $('polyCloseBtn').disabled=true;
+  // Tally bar
+  tallyUndo.onclick=undoLastRegion;
+  tallyConfirm.onclick=openNamePopup;
+  tallyCancel.onclick=clearPending;
+  addBtn.onclick=confirmRoom;
+  cancelBtn.onclick=discardRoom;
+  roomName.onkeydown=e=>{if(e.key==='Enter')confirmRoom();if(e.key==='Escape')discardRoom();};
+  csvBtn.onclick=exportCSV;
+  resetBtn.onclick=()=>confirm2('すべてリセットしますか？',fullReset);
+  if(csvBtnHd){csvBtnHd.onclick=exportCSV;}
+  if(resetBtnHd){resetBtnHd.onclick=()=>confirm2('すべてリセットしますか？',fullReset);}
+
+  // ── MOBILE: sidebar toggle ───────────────
+  function openSb(){sb.classList.add('open');sbToggle.classList.add('active');sbOverlay.classList.add('show');}
+  function closeSb(){sb.classList.remove('open');sbToggle.classList.remove('active');sbOverlay.classList.remove('show');}
+  sbToggle.onclick=()=>sb.classList.contains('open')?closeSb():openSb();
+  sbOverlay.onclick=closeSb;
+
+  // Auto-open panel on load if mobile and no image
+  if(window.innerWidth<=767)openSb();
+
+  // ── MOBILE: touch → mouse event bridge ───
+  function mkMouseEvt(type,touch,target){
+    return new MouseEvent(type,{bubbles:true,cancelable:true,
+      clientX:touch.clientX,clientY:touch.clientY,
+      screenX:touch.screenX,screenY:touch.screenY,target});
+  }
+  // Returns true if element is a UI overlay (not canvas drawing area)
+  function isUiEl(el){
+    return !el||el.closest('.sb')||el.closest('#sbOverlay')||
+           el.closest('.pop')||el.closest('.dpop')||el.closest('.cdlg')||
+           el.closest('.tally-bar')||el.closest('.ctbar')||el.closest('.zc')||el.closest('.mbadge')||
+           el.closest('.dimocr-panel')||
+           el.closest('button')||el.closest('input')||el.closest('select');
+  }
+
+  let touchStartedOnUi=false;
+
+  // ── 2本指ジェスチャー状態 ──
+  let pinching=false;
+  let pinchMidX=0,pinchMidY=0,pinchDist0=1,pinchVx0=0,pinchVy0=0,pinchVz0=1;
+
+  function touchDist(t1,t2){
+    const dx=t1.clientX-t2.clientX,dy=t1.clientY-t2.clientY;
+    return Math.sqrt(dx*dx+dy*dy)||1;
+  }
+  function touchMid(t1,t2){
+    return{x:(t1.clientX+t2.clientX)/2,y:(t1.clientY+t2.clientY)/2};
+  }
+
+  ca.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      e.preventDefault();
+      // 2本指開始 → ピンチ・パンモード
+      pinching=true;
+      touchStartedOnUi=false;
+      const t1=e.touches[0],t2=e.touches[1];
+      const mid=touchMid(t1,t2);
+      const r=ca.getBoundingClientRect();
+      pinchMidX=mid.x-r.left; pinchMidY=mid.y-r.top;
+      pinchDist0=touchDist(t1,t2);
+      pinchVx0=vx; pinchVy0=vy; pinchVz0=vz;
+      return;
+    }
+    if(e.touches.length===1){
+      pinching=false;
+      touchStartedOnUi=isUiEl(e.target);
+      if(touchStartedOnUi)return; // UIボタンはデフォルト動作を妨げない
+      e.preventDefault();
+      const t=e.touches[0];
+      ca.dispatchEvent(mkMouseEvt('mousedown',t,e.target));
+      document.dispatchEvent(mkMouseEvt('mousedown',t,e.target));
+    }
+  },{passive:false});
+
+  document.addEventListener('touchmove',e=>{
+    e.preventDefault();
+    if(e.touches.length===2){
+      if(!pinching)return;
+      const t1=e.touches[0],t2=e.touches[1];
+      const dist=touchDist(t1,t2);
+      const mid=touchMid(t1,t2);
+      const r=ca.getBoundingClientRect();
+      const curMidX=mid.x-r.left, curMidY=mid.y-r.top;
+
+      // ズーム: 初期dist基準
+      const scale=dist/pinchDist0;
+      const nz=Math.max(0.1,Math.min(20,pinchVz0*scale));
+
+      // ピンチ中心を固定しつつパンも反映
+      const panDx=curMidX-pinchMidX;
+      const panDy=curMidY-pinchMidY;
+      vz=nz;
+      vx=curMidX - (pinchMidX - pinchVx0)/pinchVz0*nz + panDx;
+      vy=curMidY - (pinchMidY - pinchVy0)/pinchVz0*nz + panDy;
+      applyTransform();
+      return;
+    }
+    if(e.touches.length===1&&!pinching){
+      if(touchStartedOnUi)return;
+      const t=e.touches[0];
+      document.dispatchEvent(mkMouseEvt('mousemove',t,e.target));
+    }
+  },{passive:false});
+
+  document.addEventListener('touchend',e=>{
+    if(pinching&&e.touches.length<2){
+      pinching=false;
+      return;
+    }
+    if(!pinching){
+      const t=e.changedTouches[0];
+      if(!touchStartedOnUi){
+        document.dispatchEvent(mkMouseEvt('mouseup',t,e.target));
+        if(e.changedTouches.length===1){
+          const el=document.elementFromPoint(t.clientX,t.clientY);
+          if(el&&!isUiEl(el)&&el.closest('.ca')){
+            setTimeout(()=>{cc.dispatchEvent(mkMouseEvt('click',t,el));},10);
+          }
+        }
+      }
+    }
+    touchStartedOnUi=false;
+  },{passive:true});
+
+  // Close sidebar when a step-3 action starts
+  const origSetMode=setMode;
+  window._setModeHook=()=>{if(window.innerWidth<=767)closeSb();};
+
+  // ── キーボード出現時：fixed要素をvisualViewportに追従 ──
+  function applyVV(){
+    if(!window.visualViewport)return;
+    const vv=window.visualViewport;
+    const kbHeight=Math.max(0,window.innerHeight-vv.height-vv.offsetTop);
+    // ctbar: 上部固定なので影響なし
+    // tallyBar: 下から出るのでキーボード分上げる
+    const tally=$('tallyBar');
+    if(tally)tally.style.bottom=(kbHeight+16)+'px';
+    // dpop/pop/cdlg: 中央固定。キーボードが出たら上半分に寄せる
+    [$('dpop'),$('pop'),$('cdlg')].forEach(el=>{
+      if(!el||el.style.display==='none')return;
+      if(kbHeight>50){
+        el.style.top=Math.round((window.innerHeight-kbHeight)*0.35)+'px';
+        el.style.transform='translate(-50%,-50%)';
+      } else {
+        el.style.top='50%';
+        el.style.transform='translate(-50%,-50%)';
+      }
+    });
+  }
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize',applyVV);
+    window.visualViewport.addEventListener('scroll',applyVV);
+  }
+}
+
+// ── LOAD IMAGE ────────────────────────────
+// ── PDF → Canvas変換 ──────────────────────
+async function loadPdf(file){
+  if(typeof pdfjsLib==='undefined'){
+    status('⚠ PDF.jsが読み込まれていません。ネット接続で一度ページを開いてください。');
+    return;
+  }
+  status('PDF読み込み中...');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  try{
+    const arrayBuf=await file.arrayBuffer();
+    const pdfDoc=await pdfjsLib.getDocument({data:arrayBuf}).promise;
+    const totalPages=pdfDoc.numPages;
+
+    let pageNum=1;
+    if(totalPages>1){
+      const ans=window.prompt(
+        `PDFは ${totalPages} ページあります。\n読み込むページ番号を入力してください (1〜${totalPages}):`,
+        '1'
+      );
+      const n=parseInt(ans);
+      if(isNaN(n)||n<1||n>totalPages){status('⚠ ページ番号が無効です。');return;}
+      pageNum=n;
+    }
+
+    status(`PDF ページ ${pageNum}/${totalPages} を変換中...`);
+    const page=await pdfDoc.getPage(pageNum);
+    const SCALE=2.0;
+    const vp=page.getViewport({scale:SCALE});
+    const tmpCanvas=document.createElement('canvas');
+    tmpCanvas.width=Math.round(vp.width);
+    tmpCanvas.height=Math.round(vp.height);
+    const tmpCtx=tmpCanvas.getContext('2d');
+
+    // 描画とテキスト抽出を並行実行
+    const [,textContent]=await Promise.all([
+      page.render({canvasContext:tmpCtx,viewport:vp}).promise,
+      page.getTextContent()
+    ]);
+
+    // テキストアイテムをキャンバス座標に変換して保存（回転判定付き）
+    _pdfTextItems=(textContent.items||[]).map(item=>{
+      const [a,b,,d, tx, ty]=item.transform;
+      const pt=vp.convertToViewportPoint(tx, ty);
+      // a≈0なら90度回転（縦書き）
+      const rot=Math.abs(a)<0.01?'v':'h';
+      return {str:item.str, x:pt[0], y:pt[1],
+              h:Math.abs((rot==='h'?d:b)*SCALE), rot};
+    });
+    buildDimChains(); // 寸法チェーン構築
+    console.log('[PDF] textItems:', _pdfTextItems.length,
+      _pdfTextItems.slice(0,30).map(i=>i.str).filter(s=>s.trim()));
+
+    const dataUrl=tmpCanvas.toDataURL('image/png');
+    loadImgFromDataUrl(dataUrl, file.name+' (p.'+pageNum+')');
+  }catch(err){
+    console.error(err);
+    status('⚠ PDF読み込みエラー: '+err.message);
+  }
+}
+
+function loadImgFromDataUrl(dataUrl, label){
+  const img=new Image();
+  img.onload=()=>{
+    imgW=img.naturalWidth;imgH=img.naturalHeight;
+    ic.width=oc.width=imgW;ic.height=oc.height=imgH;
+    ictx.drawImage(img,0,0);
+    imgData=ictx.getImageData(0,0,imgW,imgH);
+    upPrompt.style.display='none';cc.style.display='block';zcWrap.style.display='block';
+    if(sn1)sn1.className='step-num done';sn2.className='step-num on';
+    calibUI.style.display='block';
+    calibNote.className='note go';
+    calibNote.textContent='「寸法線をクリック」を押して寸法線をクリックしてください';
+    setMode('idle');fitToView();
+    if(window.innerWidth<=767){sb.classList.add('open');sbToggle.classList.add('active');sbOverlay.classList.add('show');}
+    status(`読み込み完了 — ${label} (${imgW}×${imgH}px)`);
+    // 画像読み込み直後に文字抽出して部屋を自動追加、縮尺自動検出
+    setTimeout(()=>{
+      autoExtractRoomsFromFigure();
+      autoCalibrate();
+    }, 200);
+  };
+  img.onerror=()=>status('⚠ 画像の読み込みに失敗しました');
+  img.src=dataUrl;
+}
+
+// ── 縮尺自動検出（PDFテキストの寸法数値から） ──────────────────
+function autoCalibrate(){
+  if(!_pdfTextItems||!_pdfTextItems.length) return;
+  if(pixPerMm) return; // 既にキャリブレーション済みならスキップ
+
+  // ══ 優先: 寸法チェーンから推定（断片再結合済みで信頼度が高い）══
+  if(_dimChains&&(_dimChains.h.length||_dimChains.v.length)){
+    const est=[];
+    function fromChain(ch,axis){
+      for(let i=0;i<ch.length-1;i++){
+        const a=ch[i],b=ch[i+1];
+        const pixDist=Math.abs(b[axis]-a[axis]);
+        const mmAvg=(a.val+b.val)/2;
+        if(pixDist<5||mmAvg<100)continue;
+        const e=pixDist/mmAvg;
+        if(e>0.005&&e<1.0)est.push(e);
+      }
+    }
+    for(const ch of _dimChains.h)fromChain(ch,'cx');
+    for(const ch of _dimChains.v)fromChain(ch,'cy');
+    if(est.length>=2){
+      est.sort((a,b)=>a-b);
+      const med=est[Math.floor(est.length/2)];
+      const filtered=est.filter(e=>Math.abs(e-med)/med<0.15);
+      if(filtered.length>=2){
+        const ppm=filtered.reduce((s,e)=>s+e,0)/filtered.length;
+        if(ppm>0.005&&ppm<1.0){
+          const approxScale=Math.round(25.4/72*2.0/ppm*10)/10;
+          applyCalibration(ppm,
+            `縮尺自動検出 1:${Math.round(approxScale)} (チェーン${filtered.length}ペア)`, true);
+          console.log('[AutoCal/Chain] 成功:',ppm.toFixed(5),'px/mm');
+          return;
+        }
+      }
+    }
+  }
+
+  // ══ フォールバック: 従来の断片ベース推定 ══
+  // Step1: 寸法数値候補を抽出（3〜5桁整数、100〜15000mm）
+  const dimItems=[];
+  for(const item of _pdfTextItems){
+    const t=(item.str||'').trim().replace(/,/g,'');
+    if(!/^\d{3,5}(\.\d+)?$/.test(t)) continue;
+    const v=parseFloat(t);
+    if(v<100||v>15000) continue;
+    dimItems.push({val:v, x:item.x, y:item.y});
+  }
+  if(dimItems.length<4){
+    console.log('[AutoCal] 寸法候補が少なすぎます:', dimItems.length);
+    return;
+  }
+  console.log('[AutoCal] 寸法候補:', dimItems.map(d=>d.val));
+
+  // Step2: x座標でグループ化（縦寸法線）、y座標でグループ化（横寸法線）
+  const TOL=20; // pixel tolerance for grouping
+  function groupBy(items, coord){
+    const groups=[];
+    for(const item of items){
+      let g=groups.find(gr=>Math.abs(gr.center-item[coord])<TOL);
+      if(!g){g={center:item[coord],items:[]};groups.push(g);}
+      g.items.push(item);
+    }
+    return groups.filter(g=>g.items.length>=3); // 3件以上のグループのみ
+  }
+  const vGroups=groupBy(dimItems,'x'); // 縦: xで揃える
+  const hGroups=groupBy(dimItems,'y'); // 横: yで揃える
+
+  // Step3: グループごとに隣接ペアのpixPerMm推定値を収集
+  // 理論: テキストはセグメント中央に置かれるため
+  //   adjacent_pixel_dist = (v_i + v_{i+1}) / 2 * pixPerMm
+  const estimates=[];
+  function processGroup(group, coordKey){
+    const sorted=[...group.items].sort((a,b)=>a[coordKey]-b[coordKey]);
+    for(let i=0;i<sorted.length-1;i++){
+      const a=sorted[i], b=sorted[i+1];
+      const pixDist=Math.abs(b[coordKey]-a[coordKey]);
+      const mmAvg=(a.val+b.val)/2;
+      if(pixDist<5||mmAvg<100) continue;
+      const est=pixDist/mmAvg;
+      // 建築図面の縮尺として妥当な範囲（1:20〜1:200）に絞る
+      if(est>0.005&&est<1.0) estimates.push(est);
+    }
+  }
+  for(const g of vGroups) processGroup(g,'y');
+  for(const g of hGroups) processGroup(g,'x');
+
+  console.log('[AutoCal] pixPerMm推定値:', estimates.map(e=>e.toFixed(4)));
+  if(estimates.length<2) return;
+
+  // Step4: 中央値を採用 + 外れ値除去（±25%以内）
+  estimates.sort((a,b)=>a-b);
+  const med=estimates[Math.floor(estimates.length/2)];
+  const filtered=estimates.filter(e=>Math.abs(e-med)/med<0.25);
+  if(filtered.length<2) return;
+  const finalPpm=filtered.reduce((s,e)=>s+e,0)/filtered.length;
+  if(finalPpm<0.005||finalPpm>1.0) return;
+
+  // 縮尺を逆算して表示（1:Nの形式）
+  // 1px = (1/finalPpm) mm紙上 = (1/finalPpm) * scale mm実寸
+  // pixPerMm = finalPpm → 1mm = finalPpm px
+  // 紙上1mm = finalPpm px, 実寸1mm = finalPpm px
+  // scale = 25.4/72 * SCALE(2.0) / (1/finalPpm) ... ここはラベルのみ
+  const approxScale=Math.round(25.4/72*2.0/finalPpm*10)/10;
+  const scaleLabel=`1:${Math.round(approxScale)}`;
+
+  applyCalibration(finalPpm,
+    `縮尺自動検出 ${scaleLabel} (${filtered.length}ペア・中央値)`, true);
+  console.log('[AutoCal] 成功:', finalPpm.toFixed(4), 'px/mm', scaleLabel);
+}
+
+function loadImg(file){
+  const isPdf=file.type==='application/pdf'||file.name.toLowerCase().endsWith('.pdf');
+  if(isPdf){loadPdf(file);return;}
+  if(!file.type.startsWith('image/')){status('⚠ JPG / PNG / PDF ファイルを選択してください');return;}
+  status('読み込み中...');
+  const r=new FileReader();
+  r.onload=ev=>loadImgFromDataUrl(ev.target.result, file.name);
+  r.onerror=()=>status('⚠ ファイルの読み込みに失敗しました');
+  r.readAsDataURL(file);
+}
+
+// ══════════════════════════════════════════
+//  寸法線クリック → 自動ライントレース
+// ══════════════════════════════════════════
+
+function startDimMode(){
+  if(!imgData)return;
+  detectedDimLine=null;
+  dpop.style.display='none';
+  dimPxInfo.textContent='';
+  setMode('dimline');
+  calibNote.className='note warn';
+  calibNote.textContent='寸法線の線上をクリックしてください（ルーペ拡大あり）';
+  status('寸法線クリック: 寸法線の上をクリックしてください');
+}
+
+/**
+ * Trace a dimension line from a seed point.
+ * Returns {p1:{x,y}, p2:{x,y}, pxLen, axis:'h'|'v'}
+ */
+function traceDimLine(sx, sy){
+  const d=imgData.data, W=imgW, H=imgH;
+  const DARK_T=140; // threshold for "dark"
+  const GAP_TOL=6;  // tolerate gaps up to N px
+
+  function bri(x,y){
+    if(x<0||y<0||x>=W||y>=H)return 255;
+    const i=(y*W+x)<<2;
+    return d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+  }
+  function isDark(x,y){return bri(x,y)<DARK_T;}
+
+  // Snap to nearest dark pixel within SNAP_R
+  let ox=sx,oy=sy,bestDist=Infinity;
+  for(let dy=-SNAP_R;dy<=SNAP_R;dy++){
+    for(let dx=-SNAP_R;dx<=SNAP_R;dx++){
+      const nx=sx+dx,ny=sy+dy;
+      if(isDark(nx,ny)){const dd=dx*dx+dy*dy;if(dd<bestDist){bestDist=dd;ox=nx;oy=ny;}}
+    }
+  }
+  if(bestDist===Infinity){return null;} // no dark pixel nearby
+
+  // Determine axis: count dark pixels horizontally vs vertically around seed
+  let hCount=0,vCount=0;
+  const SCAN=24;
+  for(let i=1;i<=SCAN;i++){if(isDark(ox+i,oy))hCount++;if(isDark(ox-i,oy))hCount++;}
+  for(let i=1;i<=SCAN;i++){if(isDark(ox,oy+i))vCount++;if(isDark(ox,oy-i))vCount++;}
+
+  const axis=hCount>=vCount?'h':'v';
+
+  // Trace in both directions along axis, tolerating small gaps
+  function traceDir(startX,startY,dx,dy,maxLen){
+    let x=startX,y=startY,gap=0,lastDark={x:startX,y:startY};
+    for(let step=0;step<maxLen;step++){
+      x+=dx;y+=dy;
+      if(x<0||y<0||x>=W||y>=H)break;
+      if(isDark(x,y)){gap=0;lastDark={x,y};}
+      else{gap++;if(gap>GAP_TOL)break;}
+    }
+    return lastDark;
+  }
+
+  let p1,p2;
+  if(axis==='h'){
+    p1=traceDir(ox,oy,-1,0,W);
+    p2=traceDir(ox,oy, 1,0,W);
+  } else {
+    p1=traceDir(ox,oy,0,-1,H);
+    p2=traceDir(ox,oy,0, 1,H);
+  }
+
+  const ddx=p2.x-p1.x, ddy=p2.y-p1.y;
+  const pxLen=Math.sqrt(ddx*ddx+ddy*ddy);
+
+  if(pxLen<10)return null; // too short
+
+  return{p1,p2,pxLen,axis,seed:{x:ox,y:oy}};
+}
+
+function onDimLineClick(x,y,clientX,clientY){
+  const result=traceDimLine(x,y);
+  if(!result){
+    calibNote.className='note err';
+    calibNote.textContent='⚠ 寸法線を検出できませんでした。線上をクリックしてください。';
+    status('検出失敗 — 線の上をクリックしてください');
+    return;
+  }
+  detectedDimLine=result;
+  redraw();
+
+  // Show popup near the line endpoint (not on click point)
+  const axisLabel=result.axis==='h'?'水平':'垂直';
+  dpopPx.textContent=`${result.pxLen.toFixed(1)} px 検出 (${axisLabel})`;
+  dpopHint.textContent='図面に記載の寸法値(mm)を入力してください';
+  dpopVal.value='';
+
+  // 検出線の端点をスクリーン座標に変換してポップアップを線の横に配置
+  const r=ca.getBoundingClientRect();
+  const PW=186,PH=158;
+  // 線の中点をスクリーン座標へ
+  const midImgX=(result.p1.x+result.p2.x)/2;
+  const midImgY=(result.p1.y+result.p2.y)/2;
+  const midSX=r.left+midImgX*vz+vx;
+  const midSY=r.top +midImgY*vz+vy;
+  // p2端点をスクリーン座標へ
+  const ep2SX=r.left+result.p2.x*vz+vx;
+  const ep2SY=r.top +result.p2.y*vz+vy;
+
+  let px,py;
+  if(result.axis==='h'){
+    // 水平線 → ポップアップを線の上か下に
+    px=Math.min(r.width-PW-8, Math.max(8, midSX-r.left-PW/2));
+    py=midSY-r.top-PH-18; // 上側
+    if(py<8) py=midSY-r.top+18; // 上に入らなければ下
+  } else {
+    // 垂直線 → ポップアップを線の右か左に
+    py=Math.min(r.height-PH-8, Math.max(8, midSY-r.top-PH/2));
+    px=ep2SX-r.left+18; // 右側
+    if(px+PW>r.width-8) px=Math.min(ep2SX-r.left, midSX-r.left)-PW-18; // 右に入らなければ左
+  }
+  px=Math.max(8,Math.min(r.width-PW-8,px));
+  py=Math.max(8,Math.min(r.height-PH-8,py));
+  dpop.style.left=px+'px';dpop.style.top=py+'px';dpop.style.display='block';
+  setTimeout(()=>dpopVal.focus(),30);
+
+  dimPxInfo.textContent=`検出: ${result.pxLen.toFixed(1)} px (${axisLabel}線)`;
+  dimInstrNote.style.display='block';
+  dimInputWrap.style.display='block';
+
+  calibNote.className='note warn';
+  calibNote.textContent=`${result.pxLen.toFixed(1)}px を検出 — 図面の数値を入力してください`;
+  status(`寸法線 ${result.pxLen.toFixed(1)}px を検出。数値を入力してください。`);
+}
+
+function applyDimFromPopup(){
+  const mm=parseFloat(dpopVal.value);
+  if(!mm||mm<=0){dpopHint.textContent='⚠ mm値を入力してください';dpopHint.style.color='#c00';return;}
+  if(!detectedDimLine){return;}
+  dpop.style.display='none';
+  applyCalibration(detectedDimLine.pxLen/mm,`寸法線 ${detectedDimLine.pxLen.toFixed(1)}px = ${mm}mm`);
+}
+
+function applyDimFromSidebar(){
+  const mm=parseFloat(dimValue.value);
+  if(!mm||mm<=0){dimResult.innerHTML='<span style="color:#c00;font-size:11px">mm値を入力してください</span>';return;}
+  if(!detectedDimLine){dimResult.innerHTML='<span style="color:#c00;font-size:11px">先に寸法線をクリックしてください</span>';return;}
+  applyCalibration(detectedDimLine.pxLen/mm,`寸法線 ${detectedDimLine.pxLen.toFixed(1)}px = ${mm}mm`);
+}
+
+// ══════════════════════════════════════════
+//  AUTO DETECT (自己相関)
+// ══════════════════════════════════════════
+function runAutoDetect(){
+  if(!imgData){status('先に図面を読み込んでください');return;}
+  const moduleMm=parseFloat($('autoModule').value)||910;
+  progWrap.style.display='block';progBar.style.width='0%';
+  autoResult.innerHTML='';confWrap.style.display='none';
+  autoDetectBtn.disabled=true;
+  setTimeout(()=>{
+    try{
+      const res=detectModulePitch(moduleMm);
+      showAutoResult(res,moduleMm);
+    }catch(e){
+      autoResult.innerHTML=`<div class="note err" style="margin-top:4px">${e.message}</div>`;
+    }
+    progWrap.style.display='none';autoDetectBtn.disabled=false;
+  },30);
+}
+function detectModulePitch(moduleMm){
+  const d=imgData.data,W=imgW,H=imgH,DARK=180;
+  function setP(p,t){progBar.style.width=p+'%';progTxt.textContent=t;}
+  setP(10,'水平投影...');
+  const col=new Float64Array(W);
+  for(let x=0;x<W;x++){let s=0;for(let y=0;y<H;y++){const i=(y*W+x)<<2;const b=d[i]*.299+d[i+1]*.587+d[i+2]*.114;if(b<DARK)s++;}col[x]=s/H;}
+  setP(40,'垂直投影...');
+  const row=new Float64Array(H);
+  for(let y=0;y<H;y++){let s=0;for(let x=0;x<W;x++){const i=(y*W+x)<<2;const b=d[i]*.299+d[i+1]*.587+d[i+2]*.114;if(b<DARK)s++;}row[y]=s/W;}
+  setP(65,'自己相関...');
+  const cr=acfPitch(col,W),rr=acfPitch(row,H);
+  setP(100,'完了');
+  const best=cr.confidence>=rr.confidence?cr:rr;
+  if(best.confidence<0.2)throw new Error('グリッドパターンを検出できませんでした。「寸法線」タブをお試しください。');
+  return{pixPerMm:best.pitchPx/moduleMm,pitchPx:best.pitchPx,confidence:best.confidence};
+}
+function acfPitch(prof,len){
+  const minL=20,maxL=Math.floor(len/2);
+  let mean=0;for(let i=0;i<len;i++)mean+=prof[i];mean/=len;
+  const n=new Float64Array(len);for(let i=0;i<len;i++)n[i]=prof[i]-mean;
+  let v0=0;for(let i=0;i<len;i++)v0+=n[i]*n[i];if(!v0)return{pitchPx:0,confidence:0};
+  const acf=new Float64Array(maxL+1);
+  for(let lag=minL;lag<=maxL;lag++){let s=0;const nn=len-lag;for(let i=0;i<nn;i++)s+=n[i]*n[i+lag];acf[lag]=s/v0;}
+  let bL=0,bV=-Infinity;
+  for(let lag=minL+2;lag<maxL-2;lag++){
+    if(acf[lag]>acf[lag-1]&&acf[lag]>acf[lag+1]&&acf[lag]>acf[lag-2]&&acf[lag]>acf[lag+2]&&acf[lag]>bV){bV=acf[lag];bL=lag;}
+  }
+  let pitch=bL;
+  if(bL>0&&bL<maxL){const y1=acf[bL-1],y2=acf[bL],y3=acf[bL+1];const dn=2*(2*y2-y1-y3);if(Math.abs(dn)>1e-10)pitch=bL+(y3-y1)/dn;}
+  return{pitchPx:pitch,confidence:Math.max(0,Math.min(1,bV))};
+}
+function showAutoResult(res,moduleMm){
+  applyCalibration(res.pixPerMm,`グリッド検出 ${res.pitchPx.toFixed(1)}px = ${moduleMm}mm`);
+  const pct=Math.round(res.confidence*100);
+  const c=pct>=70?'#4caf50':pct>=40?'#e57c00':'#c00';
+  autoResult.innerHTML=`<div class="note ok" style="margin-top:4px">✓ 検出成功<br>${res.pitchPx.toFixed(1)}px = ${moduleMm}mm<br>${(1/res.pixPerMm).toFixed(4)} mm/px</div>`;
+  confWrap.style.display='block';confBar.style.width=pct+'%';confBar.style.background=c;
+  confVal.textContent=pct+'%';confVal.style.color=c;
+  if(pct<50)autoResult.innerHTML+=`<div class="note warn" style="margin-top:4px;font-size:10px">信頼度低め(${pct}%) — 寸法線タブで確認推奨</div>`;
+}
+
+// ── APPLY CALIBRATION ─────────────────────
+function applyCalibration(ppm,label,auto){
+  pixPerMm=ppm;
+  const mmPx=(1/ppm).toFixed(4);
+  sScaleEl.textContent=`${ppm.toFixed(4)} px/mm`;
+  sn2.className='step-num done';sn3.className='step-num on';
+  calibNote.className='note ok';
+  calibNote.textContent=`✓ ${label||''}\n${mmPx} mm/px`;
+  measureNote.className='note go';
+  measureNote.textContent='部屋の内側をクリック → 面積を検出';
+  measureTools.style.display='block';
+  ctbar.style.display='flex';
+  dimResult.innerHTML=label?`<div class="note ok" style="font-size:10px;margin-top:2px">✓ ${label}<br>${ppm.toFixed(4)} px/mm</div>`:'';
+  setMode('measure');
+  detectGrid(); // 方眼グリッドの位相を自動検出
+  // 自動検出成功時はStep2を非表示
+  if(auto) $('sec2').style.display='none';
+  status(`✓ キャリブレーション完了 (${ppm.toFixed(4)} px/mm) — 部屋をクリックしてください`);
+}
+
+// ── MANUAL SCALE ──────────────────────────
+function applyManScale(){
+  if(!imgData){status('先に図面を読み込んでください');return;}
+  const N=manScale.value?parseFloat(manScale.value):parseFloat(manScaleN.value);
+  const pLen=parseFloat(manPaperLen.value);
+  if(!N||N<=0){manScaleResult.innerHTML='<span style="color:#c00;font-size:11px">縮尺を選択してください</span>';return;}
+  if(!pLen||pLen<=0){manScaleResult.innerHTML='<span style="color:#c00;font-size:11px">距離を入力してください</span>';return;}
+  const realMm=pLen*N;
+  realLen.value=String(realMm);
+  manScaleResult.innerHTML=`<div class="note go" style="font-size:10px;margin-top:2px">1:${N} × ${pLen}mm = ${realMm}mm<br>次に図面上の同じ2点をクリックします</div>`;
+  switchManTab('pts');startCalib();
+}
+
+// ── MODE ──────────────────────────────────
+function setMode(m){
+  mode=m;calibPts=[];
+  if(m==='dimline'){badge.textContent='DIM LINE';badge.style.display='block';ca.className='ca xhair';}
+  else if(m==='calibrate'){badge.textContent='CALIBRATE';badge.style.display='block';ca.className='ca xhair';}
+  else if(m==='measure'){badge.textContent='MEASURE';badge.style.display='block';ca.className='ca xhair';}
+  else if(m==='splitline'){badge.textContent='SPLIT';badge.style.display='block';ca.className='ca xhair';}
+  else if(m==='rectselect'){badge.textContent='RECT';badge.style.display='block';ca.className='ca xhair';}
+  else{badge.style.display='none';ca.className='ca';}
+  // Auto-close sidebar on mobile when switching to an interactive mode
+  if(window.innerWidth<=767&&['dimline','calibrate','measure','splitline','rectselect','polygon'].includes(m)){
+    sb.classList.remove('open');sbToggle.classList.remove('active');sbOverlay.classList.remove('show');
+  }
+  redraw();
+}
+
+// ── 2-PT CALIB ────────────────────────────
+function startCalib(){
+  if(!imgData)return;
+  calibPts=[];redraw();setMode('calibrate');
+  calibNote.className='note warn';calibNote.textContent='📍 第1点をクリック（ルーペ表示あり）';
+  status('第1点を選択してください');
+}
+function clearCalib(){
+  calibPts=[];
+  if(!pixPerMm){calibNote.className='note go';calibNote.textContent='「寸法線をクリック」を押してキャリブレートしてください';setMode('idle');}
+  calibDetail.innerHTML='';redraw();
+}
+function doCalibClick(x,y){
+  calibPts.push({x,y});redraw();
+  if(calibPts.length===1){calibNote.className='note warn';calibNote.textContent='📍 第2点をクリック';status('第2点を選択');}
+  else if(calibPts.length>=2){
+    const dx=calibPts[1].x-calibPts[0].x,dy=calibPts[1].y-calibPts[0].y;
+    const pd=Math.sqrt(dx*dx+dy*dy),mm=parseFloat(realLen.value);
+    if(!mm||mm<=0){calibDetail.innerHTML='<span style="color:#c00;font-size:11px">⚠ 実寸法を入力してください</span>';calibPts=[];redraw();return;}
+    calibDetail.innerHTML=`<span style="font-size:10px;color:var(--g5)">${pd.toFixed(1)}px = ${mm}mm</span>`;
+    loupe.style.display='none';applyCalibration(pd/mm,`2点指定 ${pd.toFixed(1)}px = ${mm}mm`);
+  }
+}
+
+// ── PAN/ZOOM ──────────────────────────────
+function applyTransform(){cc.style.transform=`translate(${vx}px,${vy}px) scale(${vz})`;zLbl.textContent=Math.round(vz*100)+'%';}
+function fitToView(){
+  if(!imgData)return;
+  const r=ca.getBoundingClientRect(),pad=28;
+  vz=Math.min((r.width-pad*2)/imgW,(r.height-pad*2)/imgH);
+  vx=(r.width-imgW*vz)/2;vy=(r.height-imgH*vz)/2;applyTransform();
+}
+function doZoom(f,cx,cy){
+  const r=ca.getBoundingClientRect();
+  const ox=cx!=null?cx:r.width/2,oy=cy!=null?cy:r.height/2;
+  const nz=Math.min(Math.max(vz*f,.1),8),k=nz/vz;
+  vx=ox-(ox-vx)*k;vy=oy-(oy-vy)*k;vz=nz;applyTransform();
+}
+ca.addEventListener('contextmenu',e=>e.preventDefault());
+function onWheel(e){if(!imgData)return;e.preventDefault();const r=ca.getBoundingClientRect();doZoom(e.deltaY<0?1.12:.9,e.clientX-r.left,e.clientY-r.top);}
+function onPanStart(e){
+  if(!imgData)return;
+  if(e.target===loupe||e.target.closest('.pop')||e.target.closest('.dpop')||e.target.closest('.cdlg')||e.target.closest('.tally-bar'))return;
+  const raw=clientToImg(e.clientX,e.clientY);
+  if(raw.x<0||raw.y<0||raw.x>=imgW||raw.y>=imgH){
+    if(mode!=='calibrate'&&mode!=='measure'&&mode!=='dimline'&&mode!=='splitline'&&mode!=='rectselect')
+      panStart={x:e.clientX-vx,y:e.clientY-vy};
+    return;
+  }
+  // measure mode: 右ボタン→分割線ドラッグ開始、左ボタン→矩形ドラッグ候補
+  if(mode==='measure'){
+    if(e.button===2){
+      // 右ドラッグ → 分割線
+      const snapped=splitSnap(raw.x,raw.y);
+      splitPt1={x:snapped.x,y:snapped.y};splitDragging=true;
+      splitSnapTarget=null;
+      setMode('splitline');
+      ctbarSplit().style.display='contents';
+      splitNote.style.display='block';
+      splitNote.textContent='右ドラッグして終点へ…（離したら完了）';
+    } else if(e.button===0){
+      // 左ドラッグ候補（まだ確定しない）
+      rectStart={x:raw.x,y:raw.y};rectCurrent={x:raw.x,y:raw.y};
+      setMode('rectselect');
+    }
+    return;
+  }
+  if(mode==='splitline'){
+    if(e.button===2){
+      const snapped=splitSnap(raw.x,raw.y);
+      splitPt1={x:snapped.x,y:snapped.y};splitDragging=true;
+      splitSnapTarget=null;
+      splitNote.textContent='右ドラッグして終点へ…';
+    }
+    return;
+  }
+  if(mode==='rectselect'){
+    if(e.button===0){rectStart={x:raw.x,y:raw.y};rectCurrent={x:raw.x,y:raw.y};}
+    return;
+  }
+  if(mode==='calibrate'||mode==='dimline')return;
+  panStart={x:e.clientX-vx,y:e.clientY-vy};ca.classList.add('panning');
+}
+function onPanMove(e){
+  const raw=clientToImg(e.clientX,e.clientY);
+  if(mode==='splitline'){
+    // snap preview
+    splitSnapTarget=(raw.x>=0&&raw.y>=0&&raw.x<imgW&&raw.y<imgH)?splitSnap(raw.x,raw.y):null;
+    if(splitDragging&&splitPt1){
+      redraw();
+      const end=splitSnapTarget||raw;
+      // draw preview line
+      octx.save();
+      octx.strokeStyle='rgba(220,60,0,0.8)';octx.lineWidth=splitLineWidth;
+      octx.lineCap='round';octx.setLineDash([6,4]);
+      octx.beginPath();octx.moveTo(splitPt1.x,splitPt1.y);octx.lineTo(end.x,end.y);octx.stroke();
+      octx.setLineDash([]);
+      // start point ring
+      octx.strokeStyle='rgba(220,60,0,1)';octx.lineWidth=2;
+      octx.beginPath();octx.arc(splitPt1.x,splitPt1.y,6,0,Math.PI*2);octx.stroke();
+      octx.restore();
+    } else {
+      // not dragging — just show snap ring on hover
+      redraw();
+    }
+    if(splitSnapTarget&&splitSnapTarget.snapped){
+      octx.save();
+      octx.strokeStyle='rgba(220,60,0,1)';octx.lineWidth=2.5;
+      octx.beginPath();octx.arc(splitSnapTarget.x,splitSnapTarget.y,8,0,Math.PI*2);octx.stroke();
+      octx.fillStyle='rgba(220,60,0,0.25)';
+      octx.beginPath();octx.arc(splitSnapTarget.x,splitSnapTarget.y,8,0,Math.PI*2);octx.fill();
+      octx.restore();
+    }
+    return;
+  }
+  if(mode==='rectselect'&&rectStart){
+    const cx=Math.max(0,Math.min(imgW-1,raw.x));
+    const cy=Math.max(0,Math.min(imgH-1,raw.y));
+    rectCurrent={x:cx,y:cy};
+    redraw();
+    // draw rect preview
+    const rx=Math.min(rectStart.x,cx),ry=Math.min(rectStart.y,cy);
+    const rw=Math.abs(cx-rectStart.x),rh=Math.abs(cy-rectStart.y);
+    octx.save();
+    octx.strokeStyle='rgba(0,120,200,0.9)';octx.lineWidth=1.5;octx.setLineDash([6,3]);
+    octx.strokeRect(rx,ry,rw,rh);
+    octx.setLineDash([]);
+    octx.fillStyle='rgba(0,120,200,0.08)';octx.fillRect(rx,ry,rw,rh);
+    octx.restore();
+    return;
+  }
+  if(!panStart)return;vx=e.clientX-panStart.x;vy=e.clientY-panStart.y;applyTransform();
+}
+function onPanEnd(e){
+  const raw=clientToImg(e.clientX,e.clientY);
+  if(mode==='splitline'&&splitDragging){
+    splitDragging=false;
+    if(splitPt1){
+      const snapped=splitSnap(Math.max(0,Math.min(imgW-1,raw.x)),Math.max(0,Math.min(imgH-1,raw.y)));
+      const dx=snapped.x-splitPt1.x,dy=snapped.y-splitPt1.y;
+      if(Math.sqrt(dx*dx+dy*dy)>3){
+        splitLines.push({x1:splitPt1.x,y1:splitPt1.y,x2:snapped.x,y2:snapped.y,w:splitLineWidth});
+        buildUserWalls();
+        updateSplitBar();
+        setMode('measure');
+        status('分割線を追加しました — 右ドラッグで追加、Escで解除');
+      }
+    }
+    splitPt1=null;splitSnapTarget=null;redraw();return;
+  }
+  if(mode==='rectselect'&&rectStart){
+    const cx=Math.max(0,Math.min(imgW-1,raw.x));
+    const cy=Math.max(0,Math.min(imgH-1,raw.y));
+    const dx=cx-rectStart.x,dy=cy-rectStart.y;
+    if(Math.abs(dx)>4&&Math.abs(dy)>4){
+      const rx0=rectStart.x,ry0=rectStart.y,rx1=cx,ry1=cy;
+      rectStart=rectCurrent=null;
+      setMode('measure'); // 矩形完了→measureに戻る
+      status('矩形内を解析中...');
+      setTimeout(()=>{
+        const pixels=collectRectPixels(rx0,ry0,rx1,ry1);
+        if(!pixels.length){status('領域内に空きスペースがありません');redraw();return;}
+        if(!pendingMask)pendingMask=new Uint8Array(imgW*imgH);
+        pixels.forEach(i=>pendingMask[i]=1);
+        pendingPxCount+=pixels.length;
+        pendingRegions.push(pixels);
+        updateTallyBar();redraw();
+        status(`矩形選択追加 — 続けてクリック/ドラッグ可`);
+      },8);
+    } else {
+      // 小さすぎる→通常クリック扱い（フラッドフィル）
+      const ox=rectStart.x, oy=rectStart.y;
+      rectStart=rectCurrent=null;
+      setMode('measure');
+      if(pop.style.display!=='block') doMeasureClick(ox,oy);
+    }
+    return;
+  }
+  panStart=null;ca.classList.remove('panning');
+}
+function clientToImg(cx,cy){const r=ca.getBoundingClientRect();return{x:Math.round((cx-r.left-vx)/vz),y:Math.round((cy-r.top-vy)/vz)};}
+
+// ── SPLIT SNAP ────────────────────────────
+// Priority: 1) existing split line endpoints, 2) image dark corners/intersections
+function splitSnap(x,y){
+  const SR=SNAP_R*2;
+  // 1. Existing split line endpoints
+  for(const ln of splitLines){
+    for(const pt of [{x:ln.x1,y:ln.y1},{x:ln.x2,y:ln.y2}]){
+      const dx=x-pt.x,dy=y-pt.y;
+      if(dx*dx+dy*dy<SR*SR)return{x:pt.x,y:pt.y,snapped:true};
+    }
+  }
+  // 2. Dark line corner/intersection detection
+  if(!imgData)return{x,y,snapped:false};
+  const d=imgData.data,W=imgW,H=imgH,R=SR,TH=thresh*0.55;
+  let bestScore=-1,best=null;
+  const step=2; // scan every other pixel for speed
+  for(let dy=-R;dy<=R;dy+=step)for(let dx=-R;dx<=R;dx+=step){
+    const nx=x+dx,ny=y+dy;
+    if(nx<3||ny<3||nx>=W-3||ny>=H-3)continue;
+    const i=(ny*W+nx)<<2;
+    const br=d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+    if(br>TH)continue; // must be a dark pixel
+    // score = number of cardinal directions that have further dark pixels
+    let score=0;
+    const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(const[ddx,ddy]of dirs){
+      for(let k=2;k<=8;k++){
+        const px=nx+ddx*k,py=ny+ddy*k;
+        if(px<0||py<0||px>=W||py>=H)break;
+        const pi=(py*W+px)<<2;
+        if(d[pi]*.299+d[pi+1]*.587+d[pi+2]*.114<TH){score++;break;}
+      }
+    }
+    if(score>=2){
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const s=score*20-dist;
+      if(s>bestScore){bestScore=s;best={x:nx,y:ny};}
+    }
+  }
+  return best?{...best,snapped:true}:{x,y,snapped:false};
+}
+
+// ── RECT SELECT ───────────────────────────
+// Collect all bright (non-wall) pixels within the rectangle — ignores internal lines
+function collectRectPixels(x0,y0,x1,y1){
+  if(!imgData)return[];
+  const d=imgData.data,W=imgW,H=imgH;
+  const lx=Math.max(0,Math.min(x0,x1));
+  const rx=Math.min(W-1,Math.max(x0,x1));
+  const ty=Math.max(0,Math.min(y0,y1));
+  const by=Math.min(H-1,Math.max(y0,y1));
+  if(rx-lx<2||by-ty<2)return[];
+
+  // ── ピクセルが「壁」かどうか ──
+  function isWall(x,y){
+    if(x<0||y<0||x>=W||y>=H)return true;
+    const i=(y*W+x)<<2;
+    const lum=d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+    return lum<thresh||(userWalls&&userWalls[y*W+x]);
+  }
+
+  // ── STEP 1: 矩形境界から白ピクセルをフラッドフィル → 「外に繋がっている」領域をマーク ──
+  const escaped=new Uint8Array(W*H);
+  const queue=[];
+
+  function tryEscape(x,y){
+    if(x<lx||x>rx||y<ty||y>by)return;
+    const idx=y*W+x;
+    if(escaped[idx]||isWall(x,y))return;
+    escaped[idx]=1;queue.push(idx);
+  }
+
+  // 上下左右の境界を全てキューに追加
+  for(let x=lx;x<=rx;x++){tryEscape(x,ty);tryEscape(x,by);}
+  for(let y=ty+1;y<by;y++){tryEscape(lx,y);tryEscape(rx,y);}
+
+  // BFS で外に繋がる白ピクセルを全展開
+  while(queue.length){
+    const idx=queue.pop();
+    const fx=idx%W, fy=(idx/W)|0;
+    for(const[nx,ny]of[[fx-1,fy],[fx+1,fy],[fx,fy-1],[fx,fy+1]]){
+      if(nx<lx||nx>rx||ny<ty||ny>by)continue;
+      const ni=ny*W+nx;
+      if(!escaped[ni]&&!isWall(nx,ny)){escaped[ni]=1;queue.push(ni);}
+    }
+  }
+
+  // ── STEP 2: escaped でも wall でもない = 閉じた空間 → 選択に追加 ──
+  const result=[];
+  for(let y=ty;y<=by;y++){
+    for(let x=lx;x<=rx;x++){
+      const idx=y*W+x;
+      if(!escaped[idx]&&!isWall(x,y)){
+        if(!pendingMask||!pendingMask[idx]) result.push(idx);
+      }
+    }
+  }
+  return result;
+}
+
+// ── SNAP ──────────────────────────────────
+function snap(x,y){
+  if(!imgData)return{x,y};
+  const d=imgData.data,W=imgW,H=imgH,R=SNAP_R;
+  let best=null,bd=Infinity;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;
+    const i=(ny*W+nx)<<2;const b=d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+    if(b<thresh){const dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best={x:nx,y:ny};}}
+  }
+  return best&&bd<R*R?best:{x,y};
+}
+
+// ── 交点スナップ（ポリゴンモード用）──────────
+// カーソル周辺R px以内で「水平方向の暗い連続」と「垂直方向の暗い連続」が
+// 両方存在する点＝交点候補をスコアリングして最良点を返す
+const POLY_SNAP_R=24; // 交点スナップ探索半径
+function snapIntersection(x,y){
+  if(!imgData)return{x,y,snapped:false};
+  const d=imgData.data,W=imgW,H=imgH;
+  const R=POLY_SNAP_R;
+  const TH=thresh;
+  const x0=Math.max(0,x-R),x1=Math.min(W-1,x+R);
+  const y0=Math.max(0,y-R),y1=Math.min(H-1,y+R);
+
+  function lum(px,py){
+    const i=(py*W+px)<<2;
+    return d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+  }
+  function isDark(px,py){return lum(px,py)<TH;}
+
+  // 各候補点に「水平暗連続スコア」と「垂直暗連続スコア」を計算
+  const SCAN=8; // スキャン幅（px）
+  function hScore(px,py){
+    // px周辺の水平方向に暗いピクセルが何個あるか
+    let cnt=0;
+    for(let dx=-SCAN;dx<=SCAN;dx++){
+      const nx=px+dx;if(nx<0||nx>=W)continue;
+      if(isDark(nx,py))cnt++;
+    }
+    return cnt;
+  }
+  function vScore(px,py){
+    let cnt=0;
+    for(let dy=-SCAN;dy<=SCAN;dy++){
+      const ny=py+dy;if(ny<0||ny>=H)continue;
+      if(isDark(px,ny))cnt++;
+    }
+    return cnt;
+  }
+
+  const MIN_SCORE=SCAN*0.4; // 少なくともSCANの40%が暗ければ「線上」と判断
+  let best=null,bestScore=-1;
+  for(let cy=y0;cy<=y1;cy++)for(let cx=x0;cx<=x1;cx++){
+    if(!isDark(cx,cy))continue; // 暗いピクセルのみ対象
+    const h=hScore(cx,cy),v=vScore(cx,cy);
+    if(h<MIN_SCORE||v<MIN_SCORE)continue; // 両方向に線があること
+    const cross=h*v; // 交差スコア（両方向が強いほど高い）
+    const dist2=(cx-x)*(cx-x)+(cy-y)*(cy-y);
+    const score=cross-dist2*0.1; // 距離でペナルティ
+    if(score>bestScore){bestScore=score;best={x:cx,y:cy};}
+  }
+  if(best) return{...best,snapped:true};
+  // 交点が見つからなければ通常の暗ピクセルスナップにフォールバック
+  const fb=snap(x,y);
+  return{...fb,snapped:false};
+}
+
+// ── LOUPE ─────────────────────────────────
+function drawLoupe(clientX,clientY,sx,sy,snapped){
+  const r=ca.getBoundingClientRect(),sz=LSIZ,z=LZOOM,sw=sz/z;
+  lctx.clearRect(0,0,sz,sz);
+  lctx.save();lctx.imageSmoothingEnabled=false;
+  lctx.drawImage(ic,sx-sw/2,sy-sw/2,sw,sw,0,0,sz,sz);
+  lctx.drawImage(oc,sx-sw/2,sy-sw/2,sw,sw,0,0,sz,sz);
+  lctx.restore();
+  const crossColor=snapped?'rgba(0,180,80,.9)':'rgba(0,0,0,.6)';
+  lctx.strokeStyle=crossColor;lctx.lineWidth=snapped?2:1;lctx.setLineDash([3,2]);
+  lctx.beginPath();lctx.moveTo(sz/2,0);lctx.lineTo(sz/2,sz);lctx.moveTo(0,sz/2);lctx.lineTo(sz,sz/2);lctx.stroke();
+  lctx.setLineDash([]);
+  let lx=clientX-r.left+18,ly=clientY-r.top-sz-18;
+  if(lx+sz>r.width-6)lx=clientX-r.left-sz-18;
+  if(ly<6)ly=clientY-r.top+18;
+  loupe.style.left=lx+'px';loupe.style.top=ly+'px';loupe.style.display='block';
+}
+
+// ── CANVAS EVENTS ─────────────────────────
+function onCCMove(e){
+  if(!imgData)return;
+  const raw=clientToImg(e.clientX,e.clientY);
+  if(raw.x<0||raw.y<0||raw.x>=imgW||raw.y>=imgH){loupe.style.display='none';return;}
+  if(mode==='dimline'||mode==='calibrate'||mode==='splitline'||mode==='polygon'){
+    const s=snap(raw.x,raw.y);
+    sCoordEl.textContent=`x:${s.x}  y:${s.y}${s.x!==raw.x||s.y!==raw.y?' ⊕':''}`;
+    if(mode==='polygon'){
+      const si=snapIntersection(raw.x,raw.y);
+      polyHover=si;redraw();
+      drawLoupe(e.clientX,e.clientY,si.x,si.y,si.snapped);
+    } else {
+      drawLoupe(e.clientX,e.clientY,s.x,s.y);
+    }
+  } else {
+    loupe.style.display='none';sCoordEl.textContent=`x:${raw.x}  y:${raw.y}`;
+    if(mode!=='polygon') polyHover=null;
+  }
+}
+function onCCClick(e){
+  if(!imgData)return;
+  if(e.target.closest('.dpop')||e.target.closest('.pop')||e.target.closest('.cdlg')||e.target.closest('.tally-bar'))return;
+  if(mode==='rectselect')return; // handled by mousedown/mouseup drag
+  const raw=clientToImg(e.clientX,e.clientY);
+  if(raw.x<0||raw.y<0||raw.x>=imgW||raw.y>=imgH)return;
+  if(mode==='dimline'){loupe.style.display='none';onDimLineClick(raw.x,raw.y,e.clientX,e.clientY);}
+  else if(mode==='calibrate'){const s=snap(raw.x,raw.y);doCalibClick(s.x,s.y);}
+  else if(mode==='measure'){if(pop.style.display==='block')return;doMeasureClick(raw.x,raw.y);}
+  else if(mode==='polygon'){const s=snapIntersection(raw.x,raw.y);doPolyClick(s.x,s.y,e);}
+}
+
+// ── MEASURE ───────────────────────────────
+// ══════════════════════════════════════════
+//  MEASURE: additive click → pending regions
+// ══════════════════════════════════════════
+function doMeasureClick(x,y){
+  if(!pixPerMm){status('先にキャリブレーションを完了してください');return;}
+  status('解析中...');
+  setTimeout(()=>{
+    const pixels=floodFill(x,y);
+    if(!pixels){status('壁の上をクリック。部屋の内側をクリックしてください。');return;}
+    if(pixels.length<30){status('面積が小さすぎます。');return;}
+    // check overlap with pending
+    if(pendingMask&&pixels.some(i=>pendingMask[i])){
+      status('この領域はすでに選択済みです。');return;
+    }
+    // add region
+    if(!pendingMask)pendingMask=new Uint8Array(imgW*imgH);
+    pixels.forEach(i=>pendingMask[i]=1);
+    pendingPxCount+=pixels.length;
+    pendingRegions.push(pixels);
+    updateTallyBar();
+    redraw();
+    status(`+${pendingRegions.length}か所 ─ さらにクリックで追加、または「確定」`);
+  },8);
+}
+function updateTallyBar(){
+  if(!pendingPxCount){tallyBar.style.display='none';return;}
+  // 単一矩形クリック（1か所）かつキャリブレーション済みなら寸法計算値を表示
+  // 複数クリック（分割線加算など）はピクセル計測値を表示
+  let areaM2;
+  const bb=calcBbox();
+  if(pendingRegions.length===1 && bb && pixPerMm){
+    const wMm=snapToModule(bb.wMm), hMm=snapToModule(bb.hMm);
+    areaM2=(wMm*hMm)/1e6;
+  } else {
+    areaM2=pendingPxCount/(pixPerMm*pixPerMm)/1e6;
+  }
+  const tatami=areaM2/1.62;
+  tallyArea.textContent=`${areaM2.toFixed(2)} ㎡`;
+  tallyTatami.textContent=`${tatami.toFixed(1)} 畳`;
+  tallyN.textContent=`${pendingRegions.length}か所`;
+  tallyUndo.disabled=pendingRegions.length===0;
+  tallyConfirm.disabled=pendingRegions.length===0;
+  tallyBar.style.display='flex';
+}
+function undoLastRegion(){
+  if(!pendingRegions.length)return;
+  const last=pendingRegions.pop();
+  last.forEach(i=>pendingMask[i]=0);
+  pendingPxCount-=last.length;
+  if(!pendingRegions.length){pendingMask=null;pendingPxCount=0;}
+  updateTallyBar();redraw();
+  status(pendingRegions.length?`${pendingRegions.length}か所に戻しました`:'選択をすべて解除しました');
+}
+// 910モジュール（455,910,1365,1820,2275,2730...）に最近値で丸める
+
+// ── POLYGON ───────────────────────────────
+let polyVerts=[]; // [{x,y}]
+let polyHover=null;
+
+function startPolyMode(){
+  if(!pixPerMm){status('先にキャリブレーションを完了してください');return;}
+  polyVerts=[];polyHover=null;
+  setMode('polygon');
+  $('ctbarPoly').style.display='flex';
+  $('polyNote').textContent='頂点をクリック — 最初の点で閉じる';
+  status('ポリゴン: 頂点をクリック。最初の点を再クリックまたは「閉じる」で確定');
+}
+function exitPolyMode(){
+  polyVerts=[];polyHover=null;
+  setMode('measure');
+  $('ctbarPoly').style.display='none';
+  redraw();
+}
+function doPolyClick(x,y,e){
+  if(e&&e.detail>=2){// ダブルクリック
+    if(polyVerts.length>=3) closePolygon();
+    return;
+  }
+  // 最初の頂点に近い→閉じる
+  if(polyVerts.length>=3){
+    const dx=x-polyVerts[0].x,dy=y-polyVerts[0].y;
+    if(Math.sqrt(dx*dx+dy*dy)<14){closePolygon();return;}
+  }
+  polyVerts.push({x,y});
+  $('polyNote').textContent=`${polyVerts.length}点`;
+  $('polyCloseBtn').disabled=polyVerts.length<3;
+  redraw();
+  status(`頂点 ${polyVerts.length} 個追加`);
+}
+function closePolygon(){
+  if(polyVerts.length<3)return;
+  const verts=[...polyVerts];
+  exitPolyMode();
+
+  // Shoelace 面積 (px²→m²)
+  let area=0;const n=verts.length;
+  for(let i=0;i<n;i++){const j=(i+1)%n;area+=verts[i].x*verts[j].y-verts[j].x*verts[i].y;}
+  const areaM2=Math.abs(area)/2/(pixPerMm*pixPerMm)/1e6;
+
+  // スキャンライン塗りつぶし
+  const pixels=fillPolygonPixels(verts);
+  if(!pendingMask)pendingMask=new Uint8Array(imgW*imgH);
+  pixels.forEach(i=>{pendingMask[i]=1;});
+  pendingPxCount+=pixels.length;
+  pendingRegions.push(pixels);
+
+  // 面積を上書き（Shoelaceは正確）
+  _pixAreaM2=areaM2;
+  _areaSrc='pix';
+  _polyMode=true; // 寸法UI非表示フラグ
+
+  // 重心を部屋ラベル位置として保持
+  _polyCx=Math.round(verts.reduce((s,p)=>s+p.x,0)/n);
+  _polyCy=Math.round(verts.reduce((s,p)=>s+p.y,0)/n);
+
+  updateTallyBar();redraw();
+  openNamePopup();
+}
+function fillPolygonPixels(verts){
+  const result=[];
+  const ys=verts.map(v=>v.y);
+  const minY=Math.max(0,Math.floor(Math.min(...ys)));
+  const maxY=Math.min(imgH-1,Math.ceil(Math.max(...ys)));
+  const n=verts.length;
+  for(let y=minY;y<=maxY;y++){
+    const xi=[];
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      const {x:x1,y:y1}=verts[i],{x:x2,y:y2}=verts[j];
+      if((y1<=y&&y<y2)||(y2<=y&&y<y1)) xi.push(x1+(y-y1)*(x2-x1)/(y2-y1));
+    }
+    xi.sort((a,b)=>a-b);
+    for(let k=0;k<xi.length-1;k+=2){
+      const x0=Math.max(0,Math.ceil(xi[k])),x1=Math.min(imgW-1,Math.floor(xi[k+1]));
+      for(let x=x0;x<=x1;x++){const idx=y*imgW+x;if(!pendingMask[idx])result.push(idx);}
+    }
+  }
+  return result;
+}
+let _polyMode=false;
+let _polyCx=0,_polyCy=0;
+
+
+
+// ══════════════════════════════════════════
+// 方眼マス（910モジュール）カウント方式
+// ══════════════════════════════════════════
+let _gridPitch=0;        // 910mm相当のピクセル数
+let _gridOx=0,_gridOy=0;  // グリッド原点（px）
+let _gridShow=false;      // オーバーレイ表示
+let _gridSub=2;           // 1=910マス, 2=455マス（既定: 455で誤差ゼロ）
+let _gridCells=null;      // 直近カウント結果 [{cx,cy,size,on}]
+let _gridAreaM2=0,_gridCount=0;
+
+// 図面の実線グリッドから位相（原点）を自動検出
+function detectGrid(){
+  if(!pixPerMm||!imgData)return false;
+  _gridPitch=910*pixPerMm;
+  if(_gridPitch<4||_gridPitch>imgW/2){console.log('[Grid] ピッチ範囲外',_gridPitch);return false;}
+  const d=imgData.data,W=imgW,H=imgH;
+  // 列/行ごとの暗ピクセル数プロファイル
+  const col=new Float32Array(W), row=new Float32Array(H);
+  const sy=Math.max(1,Math.floor(H/500)), sx=Math.max(1,Math.floor(W/500));
+  for(let y=0;y<H;y+=sy){
+    const base=y*W;
+    for(let x=0;x<W;x++){
+      const i=(base+x)<<2;
+      if(d[i]*.299+d[i+1]*.587+d[i+2]*.114<thresh)col[x]++;
+    }
+  }
+  for(let y=0;y<H;y++){
+    const base=y*W;
+    for(let x=0;x<W;x+=sx){
+      const i=(base+x)<<2;
+      if(d[i]*.299+d[i+1]*.587+d[i+2]*.114<thresh)row[y]++;
+    }
+  }
+  // 位相探索: ピッチ間隔でサンプルした暗さ合計が最大になるオフセット
+  function bestPhase(prof,len,pitch){
+    const P=Math.max(1,Math.round(pitch));
+    let best=0,bs=-1;
+    for(let ph=0;ph<P;ph++){
+      let s=0,n=0;
+      for(let p=ph;p<len;p+=pitch){
+        const q=Math.round(p);
+        for(let k=-1;k<=1;k++){const r=q+k;if(r>=0&&r<len){s+=prof[r];n++;}}
+      }
+      if(n&&s/n>bs){bs=s/n;best=ph;}
+    }
+    return best;
+  }
+  _gridOx=bestPhase(col,W,_gridPitch);
+  _gridOy=bestPhase(row,H,_gridPitch);
+  console.log(`[Grid] pitch=${_gridPitch.toFixed(1)}px origin=(${_gridOx},${_gridOy})`);
+  return true;
+}
+
+// pendingMaskが各マスを50%以上覆っているかでカウント
+function countGridCells(sub){
+  sub=sub||_gridSub;
+  if(!pendingMask||!_gridPitch)return null;
+  const step=_gridPitch/sub;
+  // bbox
+  let minX=imgW,maxX=0,minY=imgH,maxY=0;
+  for(let i=0;i<pendingMask.length;i++){
+    if(!pendingMask[i])continue;
+    const x=i%imgW,y=(i/imgW)|0;
+    if(x<minX)minX=x;if(x>maxX)maxX=x;
+    if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+  if(maxX<minX)return null;
+  const i0=Math.floor((minX-_gridOx)/step), i1=Math.ceil((maxX-_gridOx)/step);
+  const j0=Math.floor((minY-_gridOy)/step), j1=Math.ceil((maxY-_gridOy)/step);
+  const cells=[];let on=0;
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const x0=Math.round(_gridOx+i*step), y0=Math.round(_gridOy+j*step);
+    const x1=Math.min(imgW,Math.round(x0+step)), y1=Math.min(imgH,Math.round(y0+step));
+    const sx0=Math.max(0,x0), sy0=Math.max(0,y0);
+    if(x1<=sx0||y1<=sy0)continue;
+    let filled=0,total=0;
+    // 高速化: 最大24x24サンプリング
+    const stx=Math.max(1,Math.floor((x1-sx0)/24)), sty=Math.max(1,Math.floor((y1-sy0)/24));
+    for(let y=sy0;y<y1;y+=sty)for(let x=sx0;x<x1;x+=stx){
+      total++;if(pendingMask[y*imgW+x])filled++;
+    }
+    if(!total)continue;
+    const ratio=filled/total;
+    const isOn=ratio>=0.5;
+    if(isOn)on++;
+    cells.push({x0:sx0,y0:sy0,x1,y1,on:isOn,ratio});
+  }
+  const cellM2=Math.pow(910/sub/1000,2);
+  return {count:on, cells, areaM2:on*cellM2, sub,
+          count910:on/(sub*sub)};
+}
+
+// マス計算を実行して状態を更新
+function refreshGridCount(){
+  const r=countGridCells(_gridSub);
+  if(!r){_gridCells=null;_gridCount=0;_gridAreaM2=0;return null;}
+  _gridCells=r.cells;_gridCount=r.count;_gridAreaM2=r.areaM2;
+  return r;
+}
+
+// ══════════════════════════════════════════
+// 寸法チェーン方式（図面寸法テキスト直接マッチング）
+// ══════════════════════════════════════════
+let _dimChains={h:[],v:[]}; // {h:[チェーン...], v:[...]} チェーン=[{val,cx,cy}...]
+
+// PDFテキスト断片から数字を再結合して寸法チェーンを構築
+function buildDimChains(){
+  _dimChains={h:[],v:[]};
+  if(!_pdfTextItems)return;
+
+  // 数字断片のみ抽出
+  const frags=_pdfTextItems
+    .map(it=>({...it,str:it.str.trim()}))
+    .filter(it=>/^[\d,\.]+$/.test(it.str)&&it.str.length>0);
+
+  // ── 横書きクラスタリング: 同y・隣接x ──
+  const hFrags=frags.filter(f=>f.rot==='h').sort((a,b)=>a.y-b.y||a.x-b.x);
+  const hMerged=[];
+  let cur=null;
+  for(const f of hFrags){
+    const w=f.h*0.7*f.str.length; // 推定文字幅
+    if(cur&&Math.abs(f.y-cur.y)<6&&(f.x-cur.xEnd)<cur.charW*2.0){
+      cur.str+=f.str;cur.xEnd=f.x+w;
+    }else{
+      if(cur)hMerged.push(cur);
+      cur={str:f.str,x:f.x,y:f.y,xEnd:f.x+w,charW:Math.max(4,f.h*0.7)};
+    }
+  }
+  if(cur)hMerged.push(cur);
+
+  // ── 縦書きクラスタリング: 同x・縦連続 → 逆順反転 ──
+  const vFrags=frags.filter(f=>f.rot==='v').sort((a,b)=>a.x-b.x||a.y-b.y);
+  const vMerged=[];
+  cur=null;
+  for(const f of vFrags){
+    if(cur&&Math.abs(f.x-cur.x)<6&&(f.y-cur.yEnd)<cur.charH*2.0){
+      cur.str+=f.str;cur.yEnd=f.y+f.h;
+    }else{
+      if(cur)vMerged.push(cur);
+      cur={str:f.str,x:f.x,y:f.y,yEnd:f.y+f.h,charH:Math.max(4,f.h)};
+    }
+  }
+  if(cur)vMerged.push(cur);
+  // 縦書きは下→上に描画されるため文字列を反転
+  vMerged.forEach(m=>{m.str=m.str.split('').reverse().join('');});
+
+  // ── 正規化 + 寸法値バリデーション ──
+  function toDim(m,isV){
+    const t=m.str.replace(/,/g,'');
+    if(!/^\d{3,5}(\.\d+)?$/.test(t))return null;
+    const v=parseFloat(t);
+    if(v<100||v>30000)return null;
+    return {val:v, cx:isV?m.x:(m.x+m.xEnd)/2, cy:isV?(m.y+m.yEnd)/2:m.y};
+  }
+  const hDims=hMerged.map(m=>toDim(m,false)).filter(Boolean);
+  const vDims=vMerged.map(m=>toDim(m,true)).filter(Boolean);
+
+  // ── チェーン化: 同一線上（y or x が±6px）の寸法群 ──
+  function chain(dims,keyFn,sortFn){
+    const used=new Array(dims.length).fill(false);
+    const out=[];
+    for(let i=0;i<dims.length;i++){
+      if(used[i])continue;
+      const grp=[dims[i]];used[i]=true;
+      for(let j=i+1;j<dims.length;j++){
+        if(used[j])continue;
+        if(Math.abs(keyFn(dims[j])-keyFn(dims[i]))<12){grp.push(dims[j]);used[j]=true;}
+      }
+      if(grp.length>=2){grp.sort(sortFn);out.push(grp);}
+    }
+    return out;
+  }
+  _dimChains.h=chain(hDims,d=>d.cy,(a,b)=>a.cx-b.cx); // 横寸法列（幅方向）
+  _dimChains.v=chain(vDims,d=>d.cx,(a,b)=>a.cy-b.cy); // 縦寸法列（高さ方向）
+
+  console.log('[DimChain] h:',_dimChains.h.length,'chains',
+    _dimChains.h.map(ch=>ch.map(d=>d.val).join('|')));
+  console.log('[DimChain] v:',_dimChains.v.length,'chains',
+    _dimChains.v.map(ch=>ch.map(d=>d.val).join('|')));
+}
+
+// bbox範囲にマッチする寸法チェーンのセグメント合計を検索
+// 戻り値: {wMm,hMm,wParts,hParts} 見つからない軸はnull
+function lookupDims(bb){
+  if(!pixPerMm||(!_dimChains.h.length&&!_dimChains.v.length))
+    return {wMm:null,hMm:null};
+  const ppm=pixPerMm;
+  const TOL=280*ppm; // 許容誤差280mm相当（壁厚+読み取り誤差）
+
+  // 1チェーンから[lo,hi]に最も合う連続セグメント範囲を探す
+  function bestRun(chainArr,axis,lo,hi){
+    // axis: 'cx'|'cy'
+    let best=null;
+    for(const ch of chainArr){
+      const n=ch.length;
+      for(let i=0;i<n;i++){
+        let sum=0;
+        for(let j=i;j<n;j++){
+          sum+=ch[j].val;
+          const start=ch[i][axis]-ch[i].val*ppm/2;
+          const end=ch[j][axis]+ch[j].val*ppm/2;
+          const err=Math.abs(start-lo)+Math.abs(end-hi);
+          if(err<TOL*2&&(!best||err<best.err)){
+            best={err,sum,parts:ch.slice(i,j+1).map(d=>d.val)};
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  const w=bestRun(_dimChains.h,'cx',bb.minX,bb.maxX);
+  const h=bestRun(_dimChains.v,'cy',bb.minY,bb.maxY);
+  const res={
+    wMm:w?w.sum:null, hMm:h?h.sum:null,
+    wParts:w?w.parts:null, hParts:h?h.parts:null
+  };
+  console.log('[lookupDims]',res.wMm,'×',res.hMm,
+    res.wParts?`(${res.wParts.join('+')})`:'',
+    res.hParts?`(${res.hParts.join('+')})`:'');
+  return res;
+}
+
+function snapToModule(mm){
+  const BASE=910, HALF=455;
+  // 候補: 455の倍数（455,910,1365,1820,...）
+  const candidates=[];
+  for(let n=1;n<=20;n++){
+    candidates.push(n*HALF);
+  }
+  let best=candidates[0], bestErr=Math.abs(mm-candidates[0]);
+  for(const v of candidates){
+    const err=Math.abs(mm-v);
+    if(err<bestErr){bestErr=err;best=v;}
+  }
+  return best;
+}
+
+// bounding boxからpx寸法を計算
+function calcBbox(){
+  if(!pendingMask||!pixPerMm)return null;
+  let minX=imgW,maxX=0,minY=imgH,maxY=0;
+  for(let i=0;i<pendingMask.length;i++){
+    if(!pendingMask[i])continue;
+    const x=i%imgW,y=(i/imgW)|0;
+    if(x<minX)minX=x;if(x>maxX)maxX=x;
+    if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+
+  // ── 壁厚補正 ──────────────────────────────
+  // bbox境界の外側に向かって暗いピクセルが何px続くかを計測
+  // → 壁厚（px）としてwMm/hMmに加算
+  // サンプリング: 各辺の中央付近20%領域の中央値を使用
+  return{minX,maxX,minY,maxY,
+    wPx:maxX-minX, hPx:maxY-minY,
+    wMm:Math.round((maxX-minX)/pixPerMm),
+    hMm:Math.round((maxY-minY)/pixPerMm)};
+}
+
+// 寸法調整UIの現在値
+let _adjW=0, _adjH=0;
+let _pixAreaM2=0; // フラッドフィル面積（常時保持）
+let _areaSrc='dim'; // 'pix' | 'dim'
+const MODULE=455; // 調整ステップ
+
+// 面積ソース切替UIを更新
+function setAreaSrc(src){
+  _areaSrc=src;
+  const pbtn=$('srcPixBtn'), dbtn=$('srcDimBtn'), gbtn=$('srcGridBtn');
+  [pbtn,dbtn,gbtn].forEach(b=>{if(b){b.style.background='';b.style.color='';}});
+  const active=src==='pix'?pbtn:(src==='grid'?gbtn:dbtn);
+  if(active){active.style.background='var(--text)';active.style.color='#fff';}
+  // 表示切替
+  const dimAdj=$('dimAdj'), gridAdj=$('gridAdj');
+  if(dimAdj)dimAdj.style.display=(src==='dim'&&!_polyMode)?'block':'none';
+  if(gridAdj)gridAdj.style.display=(src==='grid')?'block':'none';
+
+  if(src==='pix'){
+    const t=(_pixAreaM2/1.62).toFixed(1);
+    popArea.textContent=`${_pixAreaM2.toFixed(2)} ㎡`;
+    popTatami.textContent=`約 ${t} 畳`;
+    _dimOcrOverride=null;
+  } else if(src==='grid'){
+    const r=refreshGridCount();
+    if(r){
+      const t=(r.areaM2/1.62).toFixed(1);
+      popArea.textContent=`${r.areaM2.toFixed(2)} ㎡`;
+      popTatami.textContent=`約 ${t} 畳`;
+      const n910=r.count910;
+      const label910=Number.isInteger(n910)?n910:n910.toFixed(2);
+      $('gridInfo').innerHTML=
+        `<b style="font-size:15px;color:var(--text)">${label910} マス</b>`+
+        `<span style="margin-left:3px;font-size:10px">(910×910換算)</span><br>`+
+        `実カウント: ${r.count} マス (${910/r.sub}mm角)`+
+        (r.sub===1?`<br><span style="color:#c60">※455マスの方が高精度です</span>`:'');
+      _dimOcrOverride={areaM2:r.areaM2,
+        wMm:Math.round(Math.sqrt(r.areaM2)*1000),
+        hMm:Math.round(Math.sqrt(r.areaM2)*1000)};
+      redraw();
+    } else {
+      popArea.textContent='—';popTatami.textContent='グリッド未検出';
+      $('gridInfo').textContent='キャリブレーション後に利用できます';
+    }
+  } else {
+    if(_adjW&&_adjH){
+      const a2=(_adjW*_adjH)/1e6, t=(a2/1.62).toFixed(1);
+      popArea.textContent=`${a2.toFixed(2)} ㎡`;
+      popTatami.textContent=`約 ${t} 畳`;
+      _dimOcrOverride={areaM2:a2,wMm:_adjW,hMm:_adjH};
+    }
+  }
+}
+// 粒度切替
+function setGridSub(sub){
+  _gridSub=sub;
+  const b1=$('gs910'),b2=$('gs455');
+  [b1,b2].forEach(b=>{if(b){b.style.background='';b.style.color='';}});
+  const a=sub===1?b1:b2;
+  if(a){a.style.background='var(--text)';a.style.color='#fff';}
+  if(_areaSrc==='grid')setAreaSrc('grid');
+}
+
+// 寸法調整UIを更新
+function updateAdjUI(wMm, hMm, src){
+  _adjW=wMm; _adjH=hMm;
+  const adj=$('dimAdj');
+  if(!adj)return;
+  adj.style.display='block';
+  $('adjWval').textContent=wMm;
+  $('adjHval').textContent=hMm;
+  const a2=(wMm*hMm)/1e6, t2=(a2/1.62).toFixed(1);
+  $('adjResult').textContent=`${a2.toFixed(2)} ㎡ / ${t2}畳`;
+  const ocrEl=$('popDimsOcr');
+  if(ocrEl){ocrEl.style.display='block';ocrEl.textContent=src;}
+  _dimOcrOverride={areaM2:a2,wMm,hMm};
+  // 寸法計算モードなら大きい面積表示も更新
+  if(_areaSrc==='dim'){
+    popArea.textContent=`${a2.toFixed(2)} ㎡`;
+    popTatami.textContent=`約 ${t2} 畳`;
+  }
+}
+
+// 部屋中心をOCRして {name, areaM2, tatami} を返す
+async function ocrRoomCenter(bb){
+  const {minX,maxX,minY,maxY}=bb;
+  // 中心±30%の矩形
+  const cw=Math.round((maxX-minX)*0.6), ch=Math.round((maxY-minY)*0.6);
+  const cx=Math.round((minX+maxX)/2), cy=Math.round((minY+maxY)/2);
+  const x0=Math.max(0,cx-cw/2), y0=Math.max(0,cy-ch/2);
+  const canvas=cropImgRegion(x0,y0,Math.min(cw,imgW-x0),Math.min(ch,imgH-y0),4);
+  if(!canvas)return{name:null,areaM2:null};
+  const result=await Tesseract.recognize(canvas.toDataURL(),'jpn+eng',{logger:()=>{}});
+  const text=result.data.text;
+  console.log('[CenterOCR] raw:', text);
+
+  // ㎡ or m2 の値を抽出: 例 "16.00㎡" "28.4m2" "18.00"
+  let areaM2=null;
+  const m2match=text.match(/(\d+\.?\d*)\s*[㎡m²]/);
+  if(m2match) areaM2=parseFloat(m2match[1]);
+
+  // 畳数から㎡換算: 例 "8.0畳" "6帖"
+  if(areaM2===null){
+    const tatMatch=text.match(/(\d+\.?\d*)\s*[畳帖]/);
+    if(tatMatch) areaM2=parseFloat(tatMatch[1])*1.62;
+  }
+
+  // 部屋名: 日本語の部屋名パターン (LDK, 洋室, 和室, 寝室, トイレ, 浴室, 玄関, etc.)
+  const namePatterns=[
+    /LDK/i,/LD/i,/DK/i,
+    /洋室/,/和室/,/寝室/,/子供室/,/子ども室/,/書斎/,
+    /リビング/,/ダイニング/,/キッチン/,
+    /浴室/,/バス/,/トイレ/,/洗面/,/脱衣/,
+    /玄関/,/ホール/,/廊下/,/収納/,/クローゼット/,
+    /階段/,/納戸/,/ユーティリティ/,
+  ];
+  let name=null;
+  for(const pat of namePatterns){
+    const m=text.match(pat);
+    if(m){name=m[0];break;}
+  }
+  // 英字略称も試みる
+  if(!name){
+    const eng=text.match(/\b(LDK|LD|DK|WIC|CL|MB|BR|WC|BF|UB)\b/i);
+    if(eng) name=eng[0].toUpperCase();
+  }
+  return{name,areaM2};
+}
+
+function openNamePopup(){
+  if(!pendingPxCount)return;
+  if(!_polyMode) _pixAreaM2=pendingPxCount/(pixPerMm*pixPerMm)/1e6;
+
+  // ボタンイベント
+  $('srcPixBtn').onclick=()=>setAreaSrc('pix');
+  $('srcDimBtn').onclick=()=>setAreaSrc('dim');
+  $('srcGridBtn').onclick=()=>{
+    if(!_gridPitch)detectGrid();
+    setAreaSrc('grid');
+  };
+  $('gs910').onclick=()=>setGridSub(1);
+  $('gs455').onclick=()=>setGridSub(2);
+  setGridSub(_gridSub);
+  $('adjWm').onclick=()=>{ updateAdjUI(_adjW-MODULE,_adjH,'手動調整'); if(_areaSrc==='dim')setAreaSrc('dim'); };
+  $('adjWp').onclick=()=>{ updateAdjUI(_adjW+MODULE,_adjH,'手動調整'); if(_areaSrc==='dim')setAreaSrc('dim'); };
+  $('adjHm').onclick=()=>{ updateAdjUI(_adjW,_adjH-MODULE,'手動調整'); if(_areaSrc==='dim')setAreaSrc('dim'); };
+  $('adjHp').onclick=()=>{ updateAdjUI(_adjW,_adjH+MODULE,'手動調整'); if(_areaSrc==='dim')setAreaSrc('dim'); };
+
+  // ① 寸法チェーン検索（図面記載値、誤差ゼロ）→ ② フォールバック: 910丸め
+  const bb=calcBbox();
+  if(bb){
+    const ld=lookupDims(bb);
+    let wInit, hInit, srcLabel;
+    if(ld.wMm&&ld.hMm){
+      wInit=ld.wMm; hInit=ld.hMm;
+      srcLabel=`図面寸法 ${ld.wParts.join('+')} × ${ld.hParts.join('+')}`;
+    } else if(ld.wMm||ld.hMm){
+      wInit=ld.wMm||snapToModule(bb.wMm);
+      hInit=ld.hMm||snapToModule(bb.hMm);
+      srcLabel='図面寸法(片軸)+910丸め';
+    } else {
+      wInit=snapToModule(bb.wMm); hInit=snapToModule(bb.hMm);
+      srcLabel='ピクセル計測→910丸め';
+    }
+    _adjW=wInit; _adjH=hInit;
+    _areaSrc='dim';
+    updateAdjUI(wInit, hInit, srcLabel);
+    setAreaSrc('dim');
+
+    // OCR読取ボタン（手動実行）
+    $('ocrDimBtn').onclick=()=>{
+      const btn=$('ocrDimBtn');
+      btn.textContent='読取中…'; btn.disabled=true;
+      autoOcrForPopup(bb).then(({wMm,hMm,src})=>{
+        if(pop.style.display==='block'){
+          updateAdjUI(wMm,hMm,src);
+          if(_areaSrc==='dim') setAreaSrc('dim');
+        }
+        btn.textContent='OCR読取'; btn.disabled=false;
+      }).catch(()=>{
+        btn.textContent='OCR読取'; btn.disabled=false;
+      });
+    };
+
+    // バックグラウンドOCR: 部屋名のみ自動入力
+    const nameStatus=$('nameOcrStatus');
+    if(nameStatus) nameStatus.textContent='読取中…';
+    ocrRoomCenter(bb).then(({name})=>{
+      if(pop.style.display!=='block')return;
+      if(name&&!roomName.value){
+        roomName.value=name;
+        if(nameStatus) nameStatus.textContent='OCR自動入力';
+      } else {
+        if(nameStatus) nameStatus.textContent='';
+      }
+    }).catch(()=>{
+      if(nameStatus) nameStatus.textContent='';
+    });
+  } else {
+    $('dimAdj').style.display='none';
+    _areaSrc='pix';
+    setAreaSrc('pix');
+  }
+  // ポリゴンモード: 寸法調整UIを非表示（マス計算は使用可）
+  if(_polyMode){
+    $('dimAdj').style.display='none';
+    $('srcDimBtn').style.display='none';
+    _areaSrc='pix';setAreaSrc('pix');
+  } else {
+    $('srcDimBtn').style.display='';
+  }
+  $('areaSrcRow').style.display='flex';
+
+  roomName.value='';
+  // 毎回中央に戻す
+  pop.style.transform='translate(-50%,-50%)';
+  pop.style.left='50%';pop.style.top='50%';
+  pop.style.display='block';
+  setTimeout(()=>roomName.focus(),30);
+}
+function clearPending(){
+  pendingRegions=[];pendingMask=null;pendingPxCount=0;
+  _dimOcrOverride=null;
+  tallyBar.style.display='none';pop.style.display='none';
+  if(mode==='rectselect')exitRectSelect();
+  redraw();status('選択を解除しました。');
+}
+
+// ══════════════════════════════════════════
+//  分割線ツール
+// ══════════════════════════════════════════
+function startRectSelect(){
+  if(!pixPerMm){status('先にキャリブレーションを完了してください');return;}
+  rectStart=rectCurrent=null;
+  setMode('rectselect');
+  ctbarSplit().style.display='none';
+}
+function exitRectSelect(){
+  rectStart=rectCurrent=null;
+  setMode('measure');
+  redraw();
+}
+function updateSplitBar(){
+  if(splitLines.length>0){
+    ctbarSplit().style.display='contents';
+    splitNote.style.display='block';
+    splitNote.textContent=`${splitLines.length}本 ─ 右ドラッグで追加`;
+  } else {
+    ctbarSplit().style.display='none';
+    splitNote.style.display='none';
+  }
+}
+function startSplitMode(){
+  if(!imgData)return;
+  splitPt1=null;splitDragging=false;splitSnapTarget=null;
+  setMode('splitline');
+  ctbarSplit().style.display='contents';
+  splitNote.style.display='block';
+  splitNote.textContent='右ドラッグで線を引く（角に自動スナップ）';
+}
+function exitSplitMode(){
+  splitPt1=null;splitDragging=false;splitSnapTarget=null;
+  setMode('measure');
+  updateSplitBar();
+}
+function undoLastSplitLine(){
+  if(!splitLines.length)return;
+  splitLines.pop();buildUserWalls();redraw();
+  updateSplitBar();
+  status(`分割線を1本削除しました（残り${splitLines.length}本）`);
+}
+function buildUserWalls(){
+  if(!splitLines.length){userWalls=null;return;}
+  userWalls=new Uint8Array(imgW*imgH);
+  const W=imgW,H=imgH;
+  splitLines.forEach(({x1,y1,x2,y2,w})=>{
+    const dx=x2-x1,dy=y2-y1;
+    const steps=Math.ceil(Math.sqrt(dx*dx+dy*dy))+1;
+    const r=Math.ceil(w/2);
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;
+      const px=Math.round(x1+dx*t),py=Math.round(y1+dy*t);
+      for(let ky=-r;ky<=r;ky++)for(let kx=-r;kx<=r;kx++){
+        if(kx*kx+ky*ky>r*r)continue;
+        const nx=px+kx,ny=py+ky;
+        if(nx>=0&&ny>=0&&nx<W&&ny<H)userWalls[ny*W+nx]=1;
+      }
+    }
+  });
+}
+function clearSplitLines(){
+  splitLines=[];userWalls=null;splitPt1=null;
+  updateSplitBar();redraw();status('分割線をすべて消去しました');
+}
+
+// ── FLOOD FILL ────────────────────────────
+function floodFill(sx,sy){
+  const d=imgData.data,W=imgW,H=imgH,MAX=6e6;
+  function bri(x,y){const i=(y*W+x)<<2;return d[i]*.299+d[i+1]*.587+d[i+2]*.114;}
+  const startIdx=sy*W+sx;
+  if(bri(sx,sy)<thresh)return null;
+  if(userWalls&&userWalls[startIdx])return null;
+  const vis=new Uint8Array(W*H),res=[];
+  const stk=[startIdx];vis[startIdx]=1;
+  while(stk.length){
+    const idx=stk.pop();res.push(idx);if(res.length>=MAX)break;
+    const x=idx%W,y=(idx-x)/W;
+    const nb=[x>0?idx-1:-1,x<W-1?idx+1:-1,y>0?idx-W:-1,y<H-1?idx+W:-1];
+    for(const ni of nb){
+      if(ni<0||vis[ni])continue;
+      if(userWalls&&userWalls[ni])continue;
+      const nx=ni%W,ny=(ni-nx)/W;
+      if(bri(nx,ny)>=thresh){vis[ni]=1;stk.push(ni);}
+    }
+  }
+  return res;
+}
+
+// ── REDRAW ────────────────────────────────
+function redraw(tmp){
+  octx.clearRect(0,0,imgW,imgH);
+
+  // ── 方眼グリッド（最下層） ──
+  if(_gridShow&&_gridPitch>3){
+    octx.save();
+    const step=_gridPitch/_gridSub;
+    octx.lineWidth=1;
+    for(let x=_gridOx%step;x<imgW;x+=step){
+      const is910=Math.abs(((x-_gridOx)/_gridPitch)%1)<0.01||
+                  Math.abs(((x-_gridOx)/_gridPitch)%1)>0.99;
+      octx.strokeStyle=is910?'rgba(0,120,255,.35)':'rgba(0,120,255,.15)';
+      octx.beginPath();octx.moveTo(x+.5,0);octx.lineTo(x+.5,imgH);octx.stroke();
+    }
+    for(let y=_gridOy%step;y<imgH;y+=step){
+      const is910=Math.abs(((y-_gridOy)/_gridPitch)%1)<0.01||
+                  Math.abs(((y-_gridOy)/_gridPitch)%1)>0.99;
+      octx.strokeStyle=is910?'rgba(0,120,255,.35)':'rgba(0,120,255,.15)';
+      octx.beginPath();octx.moveTo(0,y+.5);octx.lineTo(imgW,y+.5);octx.stroke();
+    }
+    octx.restore();
+  }
+  // ── カウント済みマスのハイライト ──
+  if(_areaSrc==='grid'&&_gridCells&&pop.style.display==='block'){
+    octx.save();
+    for(const cl of _gridCells){
+      if(cl.on){
+        octx.fillStyle='rgba(0,170,90,.28)';
+        octx.fillRect(cl.x0,cl.y0,cl.x1-cl.x0,cl.y1-cl.y0);
+        octx.strokeStyle='rgba(0,150,80,.75)';octx.lineWidth=1.5;
+        octx.strokeRect(cl.x0+.5,cl.y0+.5,cl.x1-cl.x0-1,cl.y1-cl.y0-1);
+      } else if(cl.ratio>0.08){
+        octx.strokeStyle='rgba(220,80,40,.5)';octx.lineWidth=1;
+        octx.setLineDash([3,3]);
+        octx.strokeRect(cl.x0+.5,cl.y0+.5,cl.x1-cl.x0-1,cl.y1-cl.y0-1);
+        octx.setLineDash([]);
+      }
+    }
+    octx.restore();
+  }
+
+  const hasContent=rooms.length||tmp||calibPts.length||detectedDimLine||
+                   pendingPxCount>0||splitLines.length||splitPt1||polyVerts.length;
+  if(!hasContent)return;
+
+  // Room fills + pending preview
+  if(rooms.length||tmp||pendingPxCount>0){
+    const id=octx.createImageData(imgW,imgH),d=id.data;
+    rooms.forEach(r=>{const[cr,cg,cb]=PAL[r.ci%PAL.length];for(const idx of r.pixels){const p=idx<<2;d[p]=cr;d[p+1]=cg;d[p+2]=cb;d[p+3]=FILL_A;}});
+    // Pending regions preview — each region gets its own shade
+    if(pendingMask&&pendingPxCount>0){
+      pendingRegions.forEach((reg,ri)=>{
+        const[cr,cg,cb]=PAL[(rooms.length+ri)%PAL.length];
+        for(const idx of reg){const p=idx<<2;d[p]=cr;d[p+1]=cg;d[p+2]=cb;d[p+3]=150;}
+      });
+    }
+    if(tmp){const[cr,cg,cb]=PAL[rooms.length%PAL.length];for(const idx of tmp){const p=idx<<2;d[p]=cr;d[p+1]=cg;d[p+2]=cb;d[p+3]=140;}}
+    octx.putImageData(id,0,0);
+  }
+
+  // Split lines overlay
+  if(splitLines.length){
+    octx.save();
+    octx.strokeStyle='rgba(220,60,0,0.85)';octx.lineCap='round';octx.setLineDash([]);
+    splitLines.forEach(({x1,y1,x2,y2,w})=>{
+      octx.lineWidth=w+2;octx.globalAlpha=0.35;octx.strokeStyle='rgba(255,120,0,1)';
+      octx.beginPath();octx.moveTo(x1,y1);octx.lineTo(x2,y2);octx.stroke();
+      octx.lineWidth=w;octx.globalAlpha=0.9;octx.strokeStyle='rgba(220,60,0,1)';
+      octx.beginPath();octx.moveTo(x1,y1);octx.lineTo(x2,y2);octx.stroke();
+    });
+    octx.globalAlpha=1;octx.restore();
+  }
+
+  // Split line first point marker
+  if(splitPt1){
+    octx.save();octx.strokeStyle='rgba(220,60,0,0.9)';octx.fillStyle='rgba(220,60,0,0.9)';
+    octx.lineWidth=2;
+    octx.beginPath();octx.arc(splitPt1.x,splitPt1.y,6,0,Math.PI*2);octx.fill();
+    const s=14;
+    octx.beginPath();octx.moveTo(splitPt1.x-s,splitPt1.y);octx.lineTo(splitPt1.x+s,splitPt1.y);
+    octx.moveTo(splitPt1.x,splitPt1.y-s);octx.lineTo(splitPt1.x,splitPt1.y+s);octx.stroke();
+    octx.restore();
+  }
+
+  // Dim line overlay
+  if(detectedDimLine){
+    const{p1,p2,seed}=detectedDimLine;
+    octx.save();
+    octx.strokeStyle='rgba(0,0,0,0.7)';octx.lineWidth=3;octx.setLineDash([]);
+    octx.beginPath();octx.moveTo(p1.x,p1.y);octx.lineTo(p2.x,p2.y);octx.stroke();
+    [p1,p2].forEach(pt=>{
+      octx.fillStyle='#000';octx.beginPath();octx.arc(pt.x,pt.y,6,0,Math.PI*2);octx.fill();
+      octx.fillStyle='#fff';octx.beginPath();octx.arc(pt.x,pt.y,3,0,Math.PI*2);octx.fill();
+    });
+    octx.strokeStyle='rgba(0,0,0,0.5)';octx.lineWidth=1.5;octx.setLineDash([4,3]);
+    octx.beginPath();octx.arc(seed.x,seed.y,8,0,Math.PI*2);octx.stroke();
+    octx.setLineDash([]);octx.restore();
+  }
+
+  // 2-pt calib markers
+  if(calibPts.length){
+    octx.save();octx.strokeStyle=octx.fillStyle='#111';octx.lineWidth=2;
+    calibPts.forEach(pt=>{
+      octx.beginPath();octx.arc(pt.x,pt.y,5,0,Math.PI*2);octx.fill();
+      octx.beginPath();octx.arc(pt.x,pt.y,10,0,Math.PI*2);octx.stroke();
+      const s=16;octx.beginPath();octx.moveTo(pt.x-s,pt.y);octx.lineTo(pt.x+s,pt.y);octx.moveTo(pt.x,pt.y-s);octx.lineTo(pt.x,pt.y+s);octx.stroke();
+    });
+    if(calibPts.length===2){octx.setLineDash([7,4]);octx.lineWidth=1.5;octx.beginPath();octx.moveTo(calibPts[0].x,calibPts[0].y);octx.lineTo(calibPts[1].x,calibPts[1].y);octx.stroke();octx.setLineDash([]);}
+    octx.restore();
+  }
+
+  // Polygon preview
+  if(polyVerts.length||mode==='polygon'){
+    octx.save();
+    const allPts=[...polyVerts,...(polyHover&&mode==='polygon'?[polyHover]:[])];
+    if(allPts.length>=2){
+      octx.strokeStyle='rgba(0,160,80,0.9)';octx.lineWidth=2;octx.setLineDash([6,3]);
+      octx.beginPath();
+      allPts.forEach((p,i)=>i===0?octx.moveTo(p.x,p.y):octx.lineTo(p.x,p.y));
+      if(polyHover&&mode==='polygon'&&polyVerts.length>=3){
+        // preview closing line to first vertex
+        octx.lineTo(polyVerts[0].x,polyVerts[0].y);
+      }
+      octx.stroke();octx.setLineDash([]);
+    }
+    // Shoelace preview area
+    if(polyVerts.length>=3){
+      let a=0;const n=polyVerts.length;
+      for(let i=0;i<n;i++){const j=(i+1)%n;a+=polyVerts[i].x*polyVerts[j].y-polyVerts[j].x*polyVerts[i].y;}
+      const pxA=Math.abs(a)/2;
+      const m2=(pxA/(pixPerMm*pixPerMm)/1e6);
+      octx.font='bold 14px sans-serif';octx.fillStyle='rgba(0,160,80,0.95)';
+      octx.textAlign='center';octx.textBaseline='middle';
+      const cx=polyVerts.reduce((s,p)=>s+p.x,0)/polyVerts.length;
+      const cy=polyVerts.reduce((s,p)=>s+p.y,0)/polyVerts.length;
+      octx.fillStyle='rgba(255,255,255,0.85)';octx.fillRect(cx-50,cy-12,100,24);
+      octx.fillStyle='rgba(0,140,60,1)';
+      octx.fillText(`${m2.toFixed(2)} ㎡`,cx,cy);
+      $('polyNote').textContent=`${polyVerts.length}点 — ${m2.toFixed(2)}㎡`;
+    }
+    // Vertex dots
+    polyVerts.forEach((p,i)=>{
+      octx.fillStyle=i===0?'rgba(0,200,80,1)':'rgba(0,160,80,0.9)';
+      octx.strokeStyle='#fff';octx.lineWidth=1.5;
+      octx.beginPath();octx.arc(p.x,p.y,i===0?7:5,0,Math.PI*2);
+      octx.fill();octx.stroke();
+      // close hint ring on first vertex when >=3 pts
+      if(i===0&&polyVerts.length>=3){
+        octx.strokeStyle='rgba(0,200,80,0.5)';octx.lineWidth=1.5;octx.setLineDash([3,2]);
+        octx.beginPath();octx.arc(p.x,p.y,14,0,Math.PI*2);octx.stroke();octx.setLineDash([]);
+      }
+    });
+    // hover snap ring
+    if(polyHover&&mode==='polygon'){
+      octx.strokeStyle='rgba(0,160,80,0.7)';octx.lineWidth=1.5;
+      octx.beginPath();octx.arc(polyHover.x,polyHover.y,8,0,Math.PI*2);octx.stroke();
+    }
+    octx.restore();
+  }
+
+  // Room labels
+  if(rooms.length){
+    octx.save();octx.textAlign='center';octx.textBaseline='middle';
+    rooms.forEach(r=>{
+      // pixelsがある部屋: 面積に応じたサイズ / 自動抽出(pixels空): 固定14px
+      const sz=r.pixels.length?Math.max(12,Math.min(22,Math.sqrt(r.pixels.length)*.045)):14;
+      const lines=[r.name,`${r.areaM2.toFixed(2)} ㎡  ${r.tatami.toFixed(1)} 畳`];
+      const lh=sz+5;octx.font=`bold ${sz}px sans-serif`;
+      const mw=lines.reduce((mx,l)=>Math.max(mx,octx.measureText(l).width),0);
+      // 自動抽出は背景を薄く（破線枠）
+      if(r.autoExtracted){
+        octx.strokeStyle='rgba(0,0,0,.25)';octx.lineWidth=1;octx.setLineDash([3,3]);
+        octx.strokeRect(r.cx-mw/2-7,r.cy-lh-5,mw+14,lh*2+10);
+        octx.setLineDash([]);
+        octx.fillStyle='rgba(255,255,255,.7)';
+      } else {
+        octx.fillStyle='rgba(255,255,255,.85)';
+      }
+      octx.fillRect(r.cx-mw/2-7,r.cy-lh-5,mw+14,lh*2+10);
+      octx.font=`bold ${sz}px 'Hiragino Kaku Gothic ProN','Yu Gothic',sans-serif`;
+      octx.fillStyle=r.autoExtracted?'rgba(0,0,0,.5)':'rgba(0,0,0,.88)';
+      octx.fillText(r.name,r.cx,r.cy-lh/2);
+      octx.font=`${sz*.82}px 'Hiragino Kaku Gothic ProN','Yu Gothic',sans-serif`;
+      octx.fillStyle=r.autoExtracted?'rgba(0,0,0,.38)':'rgba(0,0,0,.62)';
+      octx.fillText(lines[1],r.cx,r.cy+lh/2);
+    });
+    octx.restore();
+  }
+}
+
+// ── ROOMS ─────────────────────────────────
+function confirmRoom(){
+  if(!pendingPxCount)return;
+  const name=roomName.value.trim()||`部屋 ${++roomSeq}`;
+  let areaM2, tatami, wMm, hMm;
+  if(_areaSrc==='grid'&&_gridAreaM2>0){
+    areaM2=_gridAreaM2; tatami=areaM2/1.62;
+    wMm=hMm=null;
+  } else if(_areaSrc==='dim'&&_dimOcrOverride){
+    ({areaM2, wMm, hMm} = _dimOcrOverride);
+    tatami = areaM2/1.62;
+  } else {
+    // 塗面積モード or dimOcrOverrideなし
+    areaM2 = _pixAreaM2||pendingPxCount/(pixPerMm*pixPerMm)/1e6;
+    tatami = areaM2/1.62;
+    if(pendingMask&&pixPerMm){
+      let minX=imgW,maxX=0,minY=imgH,maxY=0;
+      for(let i=0;i<pendingMask.length;i++){
+        if(!pendingMask[i])continue;
+        const x=i%imgW,y=(i/imgW)|0;
+        if(x<minX)minX=x;if(x>maxX)maxX=x;
+        if(y<minY)minY=y;if(y>maxY)maxY=y;
+      }
+      wMm=Math.round((maxX-minX)/pixPerMm);
+      hMm=Math.round((maxY-minY)/pixPerMm);
+    }
+  }
+  _dimOcrOverride=null;
+  const pixels=[];
+  if(pendingMask){for(let i=0;i<pendingMask.length;i++){if(pendingMask[i])pixels.push(i);}}
+  let cx=0,cy=0,n=0;
+  const step=Math.max(1,Math.floor(pixels.length/500));
+  for(let i=0;i<pixels.length;i+=step){cx+=pixels[i]%imgW;cy+=Math.floor(pixels[i]/imgW);n++;}
+  cx=n?Math.round(cx/n):Math.round(imgW/2);cy=n?Math.round(cy/n):Math.round(imgH/2);
+  rooms.push({id:Date.now(),name,pixels,areaM2,tatami,wMm,hMm,ci:rooms.length,cx,cy});
+  clearPending();pop.style.display='none';redraw();renderList();
+  status(`「${name}」を追加しました。`);
+}
+function discardRoom(){clearPending();pop.style.display='none';status('キャンセル。');}
+function deleteRoom(id){rooms=rooms.filter(r=>r.id!==id);redraw();renderList();}
+window.deleteRoom=deleteRoom;
+function renderList(){
+  if(!rooms.length){roomList.innerHTML='<div class="room-empty">部屋をクリックすると<br>ここに追加されます</div>';totalBox.style.display='none';setCsvPrintDisabled(true);return;}
+  roomList.innerHTML=rooms.map(r=>{
+    const[cr,cg,cb]=PAL[r.ci%PAL.length];
+    const dimStr=(r.wMm&&r.hMm)?` <span style="color:var(--g3)">|</span> ${r.wMm}×${r.hMm}㎜`:'';
+    const autoBadge=r.autoExtracted?`<span style="font-size:9px;background:var(--g2);color:var(--g4);border-radius:3px;padding:1px 4px;margin-left:4px">自動</span>`:'';
+    return`<div class="ri"><div class="ri-swatch" style="background:rgb(${cr},${cg},${cb})"></div><div class="ri-info"><div class="ri-name">${esc(r.name)}${autoBadge}</div><div class="ri-area">${r.areaM2.toFixed(2)} ㎡ | ${r.tatami.toFixed(1)} 畳${dimStr}</div></div><button class="ri-del" onclick="deleteRoom(${r.id})" title="削除">×</button></div>`;
+  }).join('');
+  const tot=rooms.reduce((s,r)=>s+r.areaM2,0);
+  totalVal.textContent=`${tot.toFixed(2)} ㎡`;totalSub.textContent=`${rooms.length}部屋 合計 ${(tot/1.62).toFixed(1)} 畳`;
+  totalBox.style.display='block';setCsvPrintDisabled(false);
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+// ── CSV ───────────────────────────────────
+function exportCSV(){
+  const bom='\uFEFF',hdr='部屋名,面積（㎡）,畳数,横（mm）,縦（mm）\r\n';
+  const rows=rooms.map(r=>`${r.name},${r.areaM2.toFixed(2)},${r.tatami.toFixed(1)},${r.wMm||''},${r.hMm||''}`).join('\r\n');
+  const tot=rooms.reduce((s,r)=>s+r.areaM2,0);
+  const blob=new Blob([bom+hdr+rows+`\r\n合計,${tot.toFixed(2)},${(tot/1.62).toFixed(1)},,`],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='間取り面積計算.csv';a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── RESET ─────────────────────────────────
+function fullReset(){
+  imgData=null;imgW=imgH=0;mode='idle';calibPts=[];pixPerMm=null;detectedDimLine=null;
+  rooms=[];roomSeq=0;
+  _pdfTextItems=null;
+  pendingRegions=[];pendingMask=null;pendingPxCount=0;
+  splitLines=[];userWalls=null;splitPt1=null;splitDragging=false;splitSnapTarget=null;
+  rectStart=rectCurrent=null;
+  ictx.clearRect(0,0,ic.width,ic.height);octx.clearRect(0,0,oc.width,oc.height);
+  upPrompt.style.display='flex';cc.style.display='none';zcWrap.style.display='none';
+  pop.style.display='none';loupe.style.display='none';dpop.style.display='none';
+  tallyBar.style.display='none';
+  calibUI.style.display='none';calibNote.className='note';calibNote.textContent='図面を読み込むと設定できます';
+  calibDetail.innerHTML='';autoResult.innerHTML='';manScaleResult.innerHTML='';dimResult.innerHTML='';
+  dimPxInfo.textContent='';dimInstrNote.style.display='none';dimInputWrap.style.display='none';
+  realLen.value='';manPaperLen.value='';dpopVal.value='';confWrap.style.display='none';
+  if(sn1)sn1.className='step-num on';sn2.className='step-num';sn3.className='step-num';
+  measureNote.className='note';measureNote.textContent='縮尺設定後に部屋をクリック';
+  measureTools.style.display='none';
+  ctbar.style.display='none';
+      ctbarSplit().style.display='none';
+  splitNote.style.display='none';
+  const b=$('rectExitBtn');if(b)b.remove();
+  badge.style.display='none';sScaleEl.textContent='';sCoordEl.textContent='';
+  setCsvPrintDisabled(true);ca.className='ca';vx=vy=0;vz=1;
+  renderList();status('図面ファイルを開いてください');fileIn.value='';
+}
+
+
+// ══════════════════════════════════════════
+//  寸法自動読取（OCR）
+// ══════════════════════════════════════════
+
+// imgDataの指定矩形をcanvasに切り出し（scale倍に拡大・2値化）
+function cropImgRegion(x0,y0,w,h,scale=5){
+  if(w<2||h<2)return null;
+  x0=Math.max(0,Math.round(x0)); y0=Math.max(0,Math.round(y0));
+  w=Math.min(Math.round(w),imgW-x0); h=Math.min(Math.round(h),imgH-y0);
+  if(w<2||h<2)return null;
+  const src=document.createElement('canvas');
+  src.width=imgW; src.height=imgH;
+  src.getContext('2d').putImageData(imgData,0,0);
+  const dst=document.createElement('canvas');
+  dst.width=w*scale; dst.height=h*scale;
+  const ctx=dst.getContext('2d');
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(src,x0,y0,w,h,0,0,w*scale,h*scale);
+  // グレースケール + 2値化（CAD印刷物: 薄いグレー線を除去、文字を鮮明化）
+  const idata=ctx.getImageData(0,0,dst.width,dst.height);
+  const d=idata.data;
+  for(let i=0;i<d.length;i+=4){
+    const g=d[i]*.299+d[i+1]*.587+d[i+2]*.114;
+    // 130以下を黒、それ以上を白（CAD印刷のうすい灰色は白に）
+    const v=g<130?0:255;
+    d[i]=d[i+1]=d[i+2]=v; d[i+3]=255;
+  }
+  ctx.putImageData(idata,0,0);
+  return dst;
+}
+
+// canvasからOCRで数値配列を取得（Tesseract静的API使用）
+async function ocrNumbers(canvas){
+  if(!canvas)return[];
+  try{
+    const dataUrl=canvas.toDataURL('image/png');
+    const result=await Tesseract.recognize(dataUrl,'eng',{logger:()=>{}});
+    const text=result.data.text;
+    // カンマ区切り数値を正規化: "2,730" → "2730"
+    const normalized=text.replace(/(\d)[,、](\d{3})/g,'$1$2');
+    // 3〜5桁の整数 + 小数対応（例: 682.5）
+    return (normalized.match(/\b\d{3,5}(?:\.\d+)?\b/g)||[])
+      .map(Number)
+      .filter(n=>n>=100&&n<=99999);
+  }catch(e){
+    console.warn('OCR error:',e);
+    return[];
+  }
+}
+
+// ピクセル計測値に最も近くなる数値の組み合わせを見つける
+function bestCombination(nums, targetMm, tolerance=0.40){
+  if(!nums.length)return null;
+  const deduped=[...new Set(nums)];
+  let best=null, bestErr=Infinity;
+  // 単体
+  for(const n of deduped){
+    const err=Math.abs(n-targetMm);
+    if(err<bestErr){bestErr=err;best={nums:[n],sum:n};}
+  }
+  // 2個の和
+  for(let i=0;i<deduped.length;i++){
+    for(let j=i;j<deduped.length;j++){
+      const s=deduped[i]+deduped[j];
+      const err=Math.abs(s-targetMm);
+      if(err<bestErr){bestErr=err;best={nums:[deduped[i],deduped[j]],sum:s};}
+    }
+  }
+  // 3個の和
+  for(let i=0;i<deduped.length;i++){
+    for(let j=i;j<deduped.length;j++){
+      for(let k=j;k<deduped.length;k++){
+        const s=deduped[i]+deduped[j]+deduped[k];
+        const err=Math.abs(s-targetMm);
+        if(err<bestErr){bestErr=err;best={nums:[deduped[i],deduped[j],deduped[k]],sum:s};}
+      }
+    }
+  }
+  // 許容誤差チェック（ピクセル計測値との乖離が25%以内）
+  if(best&&bestErr/targetMm<=tolerance) return best;
+  // 許容を超えても候補がある場合は返す（警告付き）
+  return best?{...best,uncertain:true}:null;
+}
+
+// 部屋クリック後にバックグラウンドでOCR実行 → {wMm, hMm, src} を返す
+async function autoOcrForPopup(bb){
+  const {minX,maxX,minY,maxY,wPx,hPx,wMm,hMm}=bb;
+  const NEAR=Math.max(200, Math.round(Math.max(wPx,hPx)*1.5));
+  const PAD=Math.round(pixPerMm*30);
+  const HX0=Math.max(0,minX-PAD), HX1=Math.min(imgW,maxX+PAD), HW=Math.max(4,HX1-HX0);
+  const VY0=Math.max(0,minY-PAD), VY1=Math.min(imgH,maxY+PAD), VH=Math.max(4,VY1-VY0);
+  const topBand   ={x:HX0,y:Math.max(0,minY-NEAR),w:HW,h:Math.max(4,Math.min(minY,NEAR))};
+  const bottomBand={x:HX0,y:maxY,w:HW,h:Math.max(4,Math.min(imgH-maxY,NEAR))};
+  const leftBand  ={x:Math.max(0,minX-NEAR),y:VY0,w:Math.max(4,Math.min(minX,NEAR)),h:VH};
+  const rightBand ={x:maxX,y:VY0,w:Math.max(4,Math.min(imgW-maxX,NEAR)),h:VH};
+
+  const [topNums,botNums,lftNums,rgtNums]=await Promise.all([
+    ocrNumbers(cropImgRegion(topBand.x,topBand.y,topBand.w,topBand.h)),
+    ocrNumbers(cropImgRegion(bottomBand.x,bottomBand.y,bottomBand.w,bottomBand.h)),
+    ocrNumbers(cropImgRegion(leftBand.x,leftBand.y,leftBand.w,leftBand.h)),
+    ocrNumbers(cropImgRegion(rightBand.x,rightBand.y,rightBand.w,rightBand.h)),
+  ]);
+  const allH=[...topNums,...botNums];
+  const allV=[...lftNums,...rgtNums];
+  console.log('[DimOCR] allH:',allH,'allV:',allV,'pixMm:',wMm,'x',hMm);
+
+  const wMatch=bestCombination(allH,wMm);
+  const hMatch=bestCombination(allV,hMm);
+  // OCR値とピクセル910丸め値のどちらがピクセル計測値に近いかを比較して採用
+  const snapW=snapToModule(wMm), snapH=snapToModule(hMm);
+  const ocrW=wMatch?wMatch.sum:null, ocrH=hMatch?hMatch.sum:null;
+  // OCRがあっても910丸めの方が近ければ910丸めを優先
+  const finalW=(ocrW!==null&&Math.abs(ocrW-wMm)<=Math.abs(snapW-wMm))?ocrW:snapW;
+  const finalH=(ocrH!==null&&Math.abs(ocrH-hMm)<=Math.abs(snapH-hMm))?ocrH:snapH;
+  const wSrc=(finalW===ocrW)?'OCR':'910丸め';
+  const hSrc=(finalH===ocrH)?'OCR':'910丸め';
+  console.log('[DimOCR] finalW:',finalW,'(',wSrc,') finalH:',finalH,'(',hSrc,') pixMm:',wMm,'x',hMm);
+  const src=`横${wSrc}:${finalW}mm / 縦${hSrc}:${finalH}mm（ピクセル: ${wMm}×${hMm}）`;
+  return{wMm:finalW,hMm:finalH,src};
+}
+
+// OCR確定時に寸法値をoverrideする一時変数
+// ══════════════════════════════════════════
+//  図面テキスト抽出 → 部屋名＋面積を自動追加
+// ══════════════════════════════════════════
+
+function extractRoomsFromPdfText(items){
+  if(!items||!items.length) return;
+
+  // ── Step1: 座標近傍で重複除去（同文字列・4px以内）──
+  const deduped=[];
+  for(const item of items){
+    const t=(item.str||'').trim();
+    if(!t) continue;
+    const dup=deduped.find(d=>d.str===t&&Math.hypot(d.x-item.x,d.y-item.y)<4);
+    if(!dup) deduped.push({str:t,x:item.x,y:item.y});
+  }
+  console.log('[PDF] items:',deduped.map(i=>i.str));
+
+  // ── Step2: パーサ ────────────────────────
+  // 括弧内㎡のみ（最信頼）
+  function parseSqm(t){
+    let m=t.match(/[（(]\s*(\d+\.?\d*)\s*[㎡㎡m²]/);
+    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=300)return v;}
+    // 括弧なし・小数2桁以上の㎡単独
+    m=t.match(/^(\d+\.\d{2})\s*[㎡㎡m²]$/);
+    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=300)return v;}
+    return null;
+  }
+  // 帖・畳（補助）
+  function parseJo(t){
+    const m=t.match(/(\d+\.?\d*)\s*[帖畳]/);
+    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=50)return v*1.62;}
+    return null;
+  }
+
+  // ── Step3: 部屋名パターン ────────────────
+  const ROOM_PATS=[
+    {p:/LDK/,n:'LDK'},{p:/^LD$/,n:'LD'},{p:/^DK$/,n:'DK'},
+    {p:/洋室/,n:'洋室'},{p:/和室/,n:'和室'},{p:/主寝室/,n:'主寝室'},{p:/寝室/,n:'寝室'},
+    {p:/子供室|子ども室/,n:'子供室'},{p:/書斎/,n:'書斎'},
+    {p:/リビング/,n:'リビング'},{p:/ダイニング/,n:'ダイニング'},{p:/キッチン/,n:'キッチン'},
+    {p:/浴室|ユニットバス/,n:'浴室'},{p:/^UB$/,n:'浴室'},
+    {p:/トイレ|便所|^WC$/,n:'トイレ'},
+    {p:/洗面脱衣|脱衣洗面|洗脱/,n:'洗面脱衣'},{p:/洗面室/,n:'洗面室'},{p:/脱衣室/,n:'脱衣室'},
+    {p:/玄関/,n:'玄関'},{p:/ホール/,n:'ホール'},{p:/廊下/,n:'廊下'},{p:/納戸/,n:'納戸'},
+    {p:/収納/,n:'収納'},{p:/^CL$/,n:'CL'},{p:/^WIC$/,n:'WIC'},
+    {p:/クローゼット/,n:'クローゼット'},{p:/パントリー/,n:'パントリー'},
+  ];
+  const EXCLUDE=/換気|必要面積|有効面積|≦|≧|ｱﾝﾀﾞｰｶｯﾄ|mmｶｯﾄ|居室利用|延焼|勾配天井|吹抜|玄関框|基礎|FL-|仕上|石膏|ボード|パネル|スパイラル|以上|以下/;
+
+  // ── Step4: アイテム分類 ──────────────────
+  const roomItems=[];
+  const sqmItems=[];
+  const joItems=[];
+
+  for(const item of deduped){
+    const t=item.str;
+    if(EXCLUDE.test(t)) continue;
+
+    const sqm=parseSqm(t);
+    const jo=parseJo(t);
+    let baseName=null, displayName=null;
+
+    for(const{p,n} of ROOM_PATS){
+      if(p.test(t)){
+        baseName=n;
+        // 括弧・数字・帖・㎡の前を表示名に
+        const before=t.split(/[（(（\d]/)[0].trim();
+        displayName=before||n;
+        break;
+      }
+    }
+
+    if(baseName){
+      roomItems.push({name:displayName,baseName,hasSqm:sqm!==null,hasJo:jo!==null,
+        sqm,jo,x:item.x,y:item.y});
+    }
+    // 面積アイテム（部屋名を含まないもの）
+    if(!baseName && sqm!==null) sqmItems.push({areaM2:sqm,x:item.x,y:item.y,used:false});
+    if(!baseName && jo!==null)  joItems.push({areaM2:jo,x:item.x,y:item.y,used:false});
+  }
+
+  console.log('[PDF] roomItems:',roomItems.map(r=>r.name+(r.hasSqm?' sqm='+r.sqm:r.hasJo?' jo='+r.jo:' noArea')));
+  console.log('[PDF] sqmItems:',sqmItems.map(a=>a.areaM2));
+  console.log('[PDF] joItems:',joItems.map(a=>a.areaM2));
+
+  // ── Step5: 部屋ごとに面積を決定 ─────────
+  // 優先順:
+  //   A) 同一テキストに括弧内㎡がある → 確定
+  //   B) 同一テキストに帖がある（括弧㎡なし）→ 仮確定
+  //   C) 近傍sqmItemsにマッチ（半径MATCH_R以内の最近傍）
+  //   D) 近傍joItemsにマッチ（同上）
+  //   E) 見つからない → 追加しない
+
+  const MATCH_R=Math.min(imgW,imgH)*0.18;
+
+  // sqmItemsのうち、部屋名テキストに近い（MATCH_R以内）ものを
+  // 「どの部屋が最も近いか」で事前割当てする
+  // → これにより遠い部屋がsqmを横取りするのを防ぐ
+  function claimNearest(pool, roomList, radius){
+    // pool: [{areaM2,x,y,used}]
+    // 各poolアイテムを最近傍のroomに割り当てるmap: poolIdx→roomIdx
+    const claim=new Array(pool.length).fill(-1);
+    for(let pi=0;pi<pool.length;pi++){
+      let bestRoom=-1, bestDist=radius;
+      for(let ri=0;ri<roomList.length;ri++){
+        const d=Math.hypot(pool[pi].x-roomList[ri].x, pool[pi].y-roomList[ri].y);
+        if(d<bestDist){bestDist=d;bestRoom=ri;}
+      }
+      claim[pi]=bestRoom;
+    }
+    return claim;
+  }
+
+  // sqmItemsを部屋に事前割当て
+  const sqmClaim=claimNearest(sqmItems, roomItems, MATCH_R);
+  const joClaim =claimNearest(joItems,  roomItems, MATCH_R);
+
+  const results=[];
+  const usedSqm=new Set();
+  const usedJo=new Set();
+
+  for(let ri=0;ri<roomItems.length;ri++){
+    const rm=roomItems[ri];
+
+    // A) 同一テキスト内に括弧㎡
+    if(rm.hasSqm){
+      results.push({name:rm.name,baseName:rm.baseName,areaM2:rm.sqm,
+        tatami:rm.sqm/1.62,x:rm.x,y:rm.y});
+      continue;
+    }
+
+    // C) 自分に割当てられたsqmItemを使う
+    let sqmMatch=-1;
+    for(let pi=0;pi<sqmItems.length;pi++){
+      if(usedSqm.has(pi)) continue;
+      if(sqmClaim[pi]===ri){sqmMatch=pi;break;}
+    }
+    if(sqmMatch>=0){
+      usedSqm.add(sqmMatch);
+      const a=sqmItems[sqmMatch].areaM2;
+      results.push({name:rm.name,baseName:rm.baseName,areaM2:a,
+        tatami:a/1.62,x:rm.x,y:rm.y});
+      continue;
+    }
+
+    // B) 同一テキスト内に帖
+    if(rm.hasJo){
+      results.push({name:rm.name,baseName:rm.baseName,areaM2:rm.jo,
+        tatami:rm.jo/1.62,x:rm.x,y:rm.y});
+      continue;
+    }
+
+    // D) 自分に割当てられたjoItemを使う
+    let joMatch=-1;
+    for(let pi=0;pi<joItems.length;pi++){
+      if(usedJo.has(pi)) continue;
+      if(joClaim[pi]===ri){joMatch=pi;break;}
+    }
+    if(joMatch>=0){
+      usedJo.add(joMatch);
+      const a=joItems[joMatch].areaM2;
+      results.push({name:rm.name,baseName:rm.baseName,areaM2:a,
+        tatami:a/1.62,x:rm.x,y:rm.y});
+      continue;
+    }
+    // E) 面積なし → 追加しない
+    console.log('[PDF] skip (no area):',rm.name);
+  }
+
+  // ── Step6: 重複を除去 ────────────────────
+  // 同名（確定名含む）& 同㎡数（0.15㎡以内）または近傍で1つに
+  const DEDUP_R=Math.min(imgW,imgH)*0.30; // 座標距離（やや広め）
+  const unique=[];
+  for(const e of results){
+    const dup=unique.find(u=>
+      (u.name===e.name ||                              // 確定名が完全一致
+       u.baseName===e.baseName) && (
+        Math.abs(u.areaM2-e.areaM2)<0.15 ||           // 同㎡数
+        Math.hypot(u.x-e.x,u.y-e.y)<DEDUP_R           // 近傍
+      )
+    );
+    if(!dup) unique.push({...e});
+  }
+
+  console.log('[PDF] final:',unique.map(e=>e.name+' '+e.areaM2.toFixed(2)));
+
+  if(!unique.length){
+    status('読み込み完了 — 部屋情報が検出されませんでした。手動でクリックして追加してください。');
+    return;
+  }
+
+  let added=0;
+  for(const e of unique){
+    rooms.push({id:Date.now()+added,name:e.name,pixels:[],
+      areaM2:e.areaM2,tatami:e.tatami,wMm:null,hMm:null,
+      ci:rooms.length,cx:Math.round(e.x),cy:Math.round(e.y),autoExtracted:true});
+    added++;
+  }
+  renderList(); redraw();
+  status(`✓ ${added}部屋を自動検出しました。続けてキャリブレーションしてください。`);
+}
+
+function autoExtractRoomsFromFigure(){
+  if(_pdfTextItems&&_pdfTextItems.length){
+    extractRoomsFromPdfText(_pdfTextItems);
+  } else {
+    status('読み込み完了 — PDFを使用すると部屋を自動検出できます（JPG/PNGは手動でクリック）');
+  }
+}
+
+
+let _dimOcrOverride=null;
+
+// ── ポップアップドラッグ ───────────────────
+(function(){
+  const el=document.getElementById('pop');
+  const ttl=el.querySelector('.pop-ttl');
+  let dragging=false, ox=0, oy=0;
+  function getPos(){
+    const r=el.getBoundingClientRect();
+    return {x:r.left+r.width/2, y:r.top+r.height/2};
+  }
+  ttl.addEventListener('mousedown',e=>{
+    if(e.button!==0)return;
+    // transform解除して絶対座標に移行
+    const r=el.getBoundingClientRect();
+    el.style.transform='none';
+    el.style.left=r.left+'px';
+    el.style.top=r.top+'px';
+    dragging=true;
+    ox=e.clientX-r.left;
+    oy=e.clientY-r.top;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove',e=>{
+    if(!dragging)return;
+    el.style.left=(e.clientX-ox)+'px';
+    el.style.top=(e.clientY-oy)+'px';
+  });
+  document.addEventListener('mouseup',()=>{dragging=false;});
+})();
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(mode==='splitline'){exitSplitMode();}
+    else if(mode==='polygon'){exitPolyMode();}
+    else if(mode==='rectselect'){exitRectSelect();}
+  }
+});
+
+init();
+</script>
+</body>
+</html>
