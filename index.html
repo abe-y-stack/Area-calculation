@@ -154,6 +154,29 @@ input[type=range]{width:100%;margin:4px 0 2px;accent-color:var(--blue);height:14
   font-size:15px;line-height:1;padding:2px 4px;border-radius:4px}
 .ri:hover .ri-del{display:block}.ri-del:hover{color:#ff3b30}
 
+/* ── 階・天井高・換気計算 ───────────── */
+.fl-hd{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:8px 8px 3px;font-size:11px;font-weight:700;color:var(--g5);border-top:1px solid var(--bd);margin-top:4px}
+.fl-hd:first-child{border-top:none;margin-top:0}
+.fl-hd label{font-size:10px;font-weight:500;color:var(--g4);display:flex;align-items:center;gap:3px}
+.ch-in,.ri-vent input{width:54px;height:20px;font-size:10px;font-family:inherit;color:var(--text);
+  border:1px solid var(--bd);border-radius:4px;padding:0 4px;background:var(--bg)}
+.ri-vent{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:10px;color:var(--g4)}
+.ri-vent select{height:20px;font-size:10px;font-family:inherit;border:1px solid var(--bd);border-radius:4px;background:var(--bg)}
+.ri-vent input.own{border-color:var(--text);font-weight:600}
+.ri-chk{flex-shrink:0;margin:0;accent-color:var(--blue)}
+.ri.off .ri-info,.ri.off .ri-swatch{opacity:.4}
+.ri-name{cursor:pointer}
+.ri-badge{font-size:9px;background:var(--g2);color:var(--g4);border-radius:3px;padding:1px 4px;margin-left:4px;font-weight:500}
+.vent-box{padding:10px 16px 12px;border-top:1px solid var(--bd);background:var(--bg)}
+.vent-sum{display:grid;gap:2px;margin:6px 0 4px;font-size:11px}
+.vent-sum div{display:flex;justify-content:space-between;gap:6px}
+.vent-sum span{color:var(--g4)}
+.vent-opt{display:flex;gap:5px;align-items:flex-start;font-size:10px;color:var(--g5);margin:4px 0 8px;line-height:1.4}
+.vent-box .step-btn{height:38px}
+.page-sel{width:100%;height:30px;font-size:11px;font-family:inherit;border:1px solid var(--bd);
+  border-radius:var(--r-xs);background:var(--bg);color:var(--text);padding:0 6px}
+
 /* ── TOTAL ─────────────────────────── */
 .total-box{padding:10px 16px;border-top:1px solid var(--bd);flex-shrink:0;background:var(--bg)}
 .total-lbl{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--g4);font-weight:600}
@@ -461,6 +484,10 @@ input[type=range]{width:100%;margin:4px 0 2px;accent-color:var(--blue);height:14
       <input type="file" id="fileIn" accept="image/*,.pdf,application/pdf" style="display:none">
       <button class="step-btn" id="openBtn">ファイルを開く</button>
       <div class="step-hint">JPG / PNG / PDF・ドロップも可</div>
+      <div id="pageSelWrap" style="display:none;margin-top:8px">
+        <select id="pageSel" class="page-sel" title="表示するページ"></select>
+        <div class="step-hint">部屋は全ページから読み取っています</div>
+      </div>
     </div>
 
     <!-- STEP 2 -->
@@ -518,6 +545,14 @@ input[type=range]{width:100%;margin:4px 0 2px;accent-color:var(--blue);height:14
       <div class="total-lbl">合計面積</div>
       <div class="total-val" id="totalVal">0.00 ㎡</div>
       <div class="total-sub" id="totalSub"></div>
+    </div>
+
+    <div class="vent-box" id="ventBox" style="display:none">
+      <div class="total-lbl">換気計算書</div>
+      <div class="vent-sum" id="ventSum"></div>
+      <label class="vent-opt"><input type="checkbox" id="ventUnder" checked> 床下を入れる（1階の対象室の合計・高さ0.5m）</label>
+      <button class="step-btn pri" id="ventCopyBtn">計算書に貼る</button>
+      <div class="step-hint">チェックした部屋の 階数・室名・床面積・天井高（A〜D列）をコピーします。換気計算書の A22 に貼り付けてください。</div>
     </div>
 
     </div><!-- /sb-body -->
@@ -848,6 +883,9 @@ function init(){
   cancelBtn.onclick=discardRoom;
   roomName.onkeydown=e=>{if(e.key==='Enter')confirmRoom();if(e.key==='Escape')discardRoom();};
   csvBtn.onclick=exportCSV;
+  $('pageSel').onchange=e=>showPdfPage(parseInt(e.target.value));
+  $('ventUnder').onchange=e=>{ventUnderfloor=e.target.checked;renderVentBox();};
+  $('ventCopyBtn').onclick=copyVentTSV;
   resetBtn.onclick=()=>confirm2('すべてリセットしますか？',fullReset);
   if(csvBtnHd){csvBtnHd.onclick=exportCSV;}
   if(resetBtnHd){resetBtnHd.onclick=()=>confirm2('すべてリセットしますか？',fullReset);}
@@ -998,68 +1036,9 @@ function init(){
 
 // ── LOAD IMAGE ────────────────────────────
 // ── PDF → Canvas変換 ──────────────────────
-async function loadPdf(file){
-  if(typeof pdfjsLib==='undefined'){
-    status('⚠ PDF.jsが読み込まれていません。ネット接続で一度ページを開いてください。');
-    return;
-  }
-  status('PDF読み込み中...');
-  pdfjsLib.GlobalWorkerOptions.workerSrc=
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+// loadPdf は「PDF全ページ読込」ブロックにあります
 
-  try{
-    const arrayBuf=await file.arrayBuffer();
-    const pdfDoc=await pdfjsLib.getDocument({data:arrayBuf}).promise;
-    const totalPages=pdfDoc.numPages;
-
-    let pageNum=1;
-    if(totalPages>1){
-      const ans=window.prompt(
-        `PDFは ${totalPages} ページあります。\n読み込むページ番号を入力してください (1〜${totalPages}):`,
-        '1'
-      );
-      const n=parseInt(ans);
-      if(isNaN(n)||n<1||n>totalPages){status('⚠ ページ番号が無効です。');return;}
-      pageNum=n;
-    }
-
-    status(`PDF ページ ${pageNum}/${totalPages} を変換中...`);
-    const page=await pdfDoc.getPage(pageNum);
-    const SCALE=2.0;
-    const vp=page.getViewport({scale:SCALE});
-    const tmpCanvas=document.createElement('canvas');
-    tmpCanvas.width=Math.round(vp.width);
-    tmpCanvas.height=Math.round(vp.height);
-    const tmpCtx=tmpCanvas.getContext('2d');
-
-    // 描画とテキスト抽出を並行実行
-    const [,textContent]=await Promise.all([
-      page.render({canvasContext:tmpCtx,viewport:vp}).promise,
-      page.getTextContent()
-    ]);
-
-    // テキストアイテムをキャンバス座標に変換して保存（回転判定付き）
-    _pdfTextItems=(textContent.items||[]).map(item=>{
-      const [a,b,,d, tx, ty]=item.transform;
-      const pt=vp.convertToViewportPoint(tx, ty);
-      // a≈0なら90度回転（縦書き）
-      const rot=Math.abs(a)<0.01?'v':'h';
-      return {str:item.str, x:pt[0], y:pt[1],
-              h:Math.abs((rot==='h'?d:b)*SCALE), rot};
-    });
-    buildDimChains(); // 寸法チェーン構築
-    console.log('[PDF] textItems:', _pdfTextItems.length,
-      _pdfTextItems.slice(0,30).map(i=>i.str).filter(s=>s.trim()));
-
-    const dataUrl=tmpCanvas.toDataURL('image/png');
-    loadImgFromDataUrl(dataUrl, file.name+' (p.'+pageNum+')');
-  }catch(err){
-    console.error(err);
-    status('⚠ PDF読み込みエラー: '+err.message);
-  }
-}
-
-function loadImgFromDataUrl(dataUrl, label){
+function loadImgFromDataUrl(dataUrl, label, skipExtract){
   const img=new Image();
   img.onload=()=>{
     imgW=img.naturalWidth;imgH=img.naturalHeight;
@@ -1076,7 +1055,7 @@ function loadImgFromDataUrl(dataUrl, label){
     status(`読み込み完了 — ${label} (${imgW}×${imgH}px)`);
     // 画像読み込み直後に文字抽出して部屋を自動追加、縮尺自動検出
     setTimeout(()=>{
-      autoExtractRoomsFromFigure();
+      if(!skipExtract)autoExtractRoomsFromFigure();
       autoCalibrate();
     }, 200);
   };
@@ -1199,6 +1178,8 @@ function loadImg(file){
   if(isPdf){loadPdf(file);return;}
   if(!file.type.startsWith('image/')){status('⚠ JPG / PNG / PDF ファイルを選択してください');return;}
   status('読み込み中...');
+  _pdfDoc=null;_pdfPages=[];_curPageNum=0;_curPage='img:'+file.name;_pdfTextItems=null;
+  updatePageSelect();resetForNewImage();
   const r=new FileReader();
   r.onload=ev=>loadImgFromDataUrl(ev.target.result, file.name);
   r.onerror=()=>status('⚠ ファイルの読み込みに失敗しました');
@@ -2633,7 +2614,7 @@ function redraw(tmp){
   // Room fills + pending preview
   if(rooms.length||tmp||pendingPxCount>0){
     const id=octx.createImageData(imgW,imgH),d=id.data;
-    rooms.forEach(r=>{const[cr,cg,cb]=PAL[r.ci%PAL.length];for(const idx of r.pixels){const p=idx<<2;d[p]=cr;d[p+1]=cg;d[p+2]=cb;d[p+3]=FILL_A;}});
+    rooms.forEach(r=>{if(!onCurPage(r))return;const[cr,cg,cb]=PAL[r.ci%PAL.length];for(const idx of r.pixels){const p=idx<<2;d[p]=cr;d[p+1]=cg;d[p+2]=cb;d[p+3]=FILL_A;}});
     // Pending regions preview — each region gets its own shade
     if(pendingMask&&pendingPxCount>0){
       pendingRegions.forEach((reg,ri)=>{
@@ -2749,6 +2730,7 @@ function redraw(tmp){
   if(rooms.length){
     octx.save();octx.textAlign='center';octx.textBaseline='middle';
     rooms.forEach(r=>{
+      if(!onCurPage(r))return;
       // pixelsがある部屋: 面積に応じたサイズ / 自動抽出(pixels空): 固定14px
       const sz=r.pixels.length?Math.max(12,Math.min(22,Math.sqrt(r.pixels.length)*.045)):14;
       const lines=[r.name,`${r.areaM2.toFixed(2)} ㎡  ${r.tatami.toFixed(1)} 畳`];
@@ -2809,7 +2791,8 @@ function confirmRoom(){
   const step=Math.max(1,Math.floor(pixels.length/500));
   for(let i=0;i<pixels.length;i+=step){cx+=pixels[i]%imgW;cy+=Math.floor(pixels[i]/imgW);n++;}
   cx=n?Math.round(cx/n):Math.round(imgW/2);cy=n?Math.round(cy/n):Math.round(imgH/2);
-  rooms.push({id:Date.now(),name,pixels,areaM2,tatami,wMm,hMm,ci:rooms.length,cx,cy});
+  rooms.push({id:Date.now(),name,pixels,areaM2,tatami,wMm,hMm,ci:rooms.length,cx,cy,
+    page:_curPage,floor:defaultFloorForCurrent(),inc:true});
   clearPending();pop.style.display='none';redraw();renderList();
   status(`「${name}」を追加しました。`);
 }
@@ -2817,16 +2800,32 @@ function discardRoom(){clearPending();pop.style.display='none';status('キャン
 function deleteRoom(id){rooms=rooms.filter(r=>r.id!==id);redraw();renderList();}
 window.deleteRoom=deleteRoom;
 function renderList(){
-  if(!rooms.length){roomList.innerHTML='<div class="room-empty">部屋をクリックすると<br>ここに追加されます</div>';totalBox.style.display='none';setCsvPrintDisabled(true);return;}
-  roomList.innerHTML=rooms.map(r=>{
-    const[cr,cg,cb]=PAL[r.ci%PAL.length];
-    const dimStr=(r.wMm&&r.hMm)?` <span style="color:var(--g3)">|</span> ${r.wMm}×${r.hMm}㎜`:'';
-    const autoBadge=r.autoExtracted?`<span style="font-size:9px;background:var(--g2);color:var(--g4);border-radius:3px;padding:1px 4px;margin-left:4px">自動</span>`:'';
-    return`<div class="ri"><div class="ri-swatch" style="background:rgb(${cr},${cg},${cb})"></div><div class="ri-info"><div class="ri-name">${esc(r.name)}${autoBadge}</div><div class="ri-area">${r.areaM2.toFixed(2)} ㎡ | ${r.tatami.toFixed(1)} 畳${dimStr}</div></div><button class="ri-del" onclick="deleteRoom(${r.id})" title="削除">×</button></div>`;
+  if(!rooms.length){roomList.innerHTML='<div class="room-empty">部屋をクリックすると<br>ここに追加されます</div>';totalBox.style.display='none';setCsvPrintDisabled(true);renderVentBox();return;}
+  const groups={};
+  rooms.forEach(r=>{const f=roomFloor(r);(groups[f]=groups[f]||[]).push(r);});
+  const floors=Object.keys(groups).sort((a,b)=>floorOrder(a)-floorOrder(b)||a.localeCompare(b));
+  const floorOpts=f=>{
+    const list=VENT_FLOORS.includes(f)?VENT_FLOORS:[...VENT_FLOORS,f];
+    return list.map(x=>`<option value="${esc(x)}"${x===f?' selected':''}>${esc(VENT_FLOOR_LABEL[x]||x+'階')}</option>`).join('');
+  };
+  const SRC_BADGE={'表':'面積表','帖':'帖換算','㎡':'自動'};
+  roomList.innerHTML=floors.map(f=>{
+    const lbl=esc(VENT_FLOOR_LABEL[f]||f+'階');
+    const fch=typeof floorCH[f]==='number'?floorCH[f]:DEFAULT_CH;
+    const head=f==='U'?`<div class="fl-hd"><span>${lbl}</span></div>`:
+      `<div class="fl-hd"><span>${lbl}</span><label>天井高<input class="ch-in" type="number" step="0.001" min="0" value="${fmtNum(fch)}" onchange="ventSetFloorCH('${esc(f)}',this.value)">m</label></div>`;
+    return head+groups[f].map(r=>{
+      const[cr,cg,cb]=PAL[r.ci%PAL.length];
+      const dimStr=(r.wMm&&r.hMm)?` <span style="color:var(--g3)">|</span> ${r.wMm}×${r.hMm}㎜`:'';
+      const badge=r.autoExtracted?`<span class="ri-badge">${SRC_BADGE[r.src]||'自動'}</span>`:'';
+      const own=typeof r.ch==='number';
+      return`<div class="ri${roomInc(r)?'':' off'}"><input type="checkbox" class="ri-chk" title="換気計算に入れる"${roomInc(r)?' checked':''} onchange="ventSetInc(${r.id},this.checked)"><div class="ri-swatch" style="background:rgb(${cr},${cg},${cb})"></div><div class="ri-info"><div class="ri-name" onclick="ventRename(${r.id})" title="クリックで名前を変更">${esc(r.name)}${badge}</div><div class="ri-area">${r.areaM2.toFixed(2)} ㎡ | ${r.tatami.toFixed(1)} 畳${dimStr}</div><div class="ri-vent"><select title="階" onchange="ventSetFloor(${r.id},this.value)">${floorOpts(roomFloor(r))}</select><span>天井</span><input type="number" step="0.001" min="0" title="この部屋だけ天井高を変える" class="${own?'own':''}" value="${fmtNum(roomCH(r))}" onchange="ventSetCH(${r.id},this.value)"><span>m</span></div></div><button class="ri-del" onclick="deleteRoom(${r.id})" title="削除">×</button></div>`;
+    }).join('');
   }).join('');
   const tot=rooms.reduce((s,r)=>s+r.areaM2,0);
   totalVal.textContent=`${tot.toFixed(2)} ㎡`;totalSub.textContent=`${rooms.length}部屋 合計 ${(tot/1.62).toFixed(1)} 畳`;
   totalBox.style.display='block';setCsvPrintDisabled(false);
+  renderVentBox();
 }
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
@@ -2846,6 +2845,9 @@ function fullReset(){
   imgData=null;imgW=imgH=0;mode='idle';calibPts=[];pixPerMm=null;detectedDimLine=null;
   rooms=[];roomSeq=0;
   _pdfTextItems=null;
+  _pdfDoc=null;_pdfFile='';_pdfPages=[];_curPage=null;_curPageNum=0;floorCH={};ventUnderfloor=true;
+  polyVerts=[];_gridPitch=0;_gridShow=false;
+  updatePageSelect();
   pendingRegions=[];pendingMask=null;pendingPxCount=0;
   splitLines=[];userWalls=null;splitPt1=null;splitDragging=false;splitSnapTarget=null;
   rectStart=rectCurrent=null;
@@ -2997,211 +2999,457 @@ async function autoOcrForPopup(bb){
 //  図面テキスト抽出 → 部屋名＋面積を自動追加
 // ══════════════════════════════════════════
 
-function extractRoomsFromPdfText(items){
-  if(!items||!items.length) return;
+// ══════════════════════════════════════════
+//  PDF文字 → 部屋名＋面積（換気計算用）  ※DOM非依存
+// ══════════════════════════════════════════
+const JO_M2=1.6562; // 1帖 = 910×1820mm
+function nj(s){return String(s||'').normalize('NFKC').replace(/\s+/g,' ').trim();}
 
-  // ── Step1: 座標近傍で重複除去（同文字列・4px以内）──
-  const deduped=[];
-  for(const item of items){
-    const t=(item.str||'').trim();
-    if(!t) continue;
-    const dup=deduped.find(d=>d.str===t&&Math.hypot(d.x-item.x,d.y-item.y)<4);
-    if(!dup) deduped.push({str:t,x:item.x,y:item.y});
+const ROOM_WORDS=['LDK','リビング','ダイニング','キッチン','主寝室','寝室','子供室','子ども室','こども室',
+  '洋室','和室','書斎','ワークスペース','スタディ','畳スペース','タタミスペース','小上がり','小屋裏','ロフト',
+  '階段','ホール','廊下','玄関','土間','納戸','収納','物入','クローゼット','パントリー','シューズ',
+  '浴室','ユニットバス','トイレ','便所','洗面','脱衣','ランドリー','家事室','ユーティリティ','多目的',
+  'カースペース','ガレージ','車庫','本棚'];
+const ROOM_CODE_RE=/^(LD|DK|UB|WC|CL|WIC|WCL|SIC|SCL|SC|FC)\s*\d*$/i;
+const NAME_EXCLUDE_RE=/面積|除く|検討|仕様|幅|蹴上|踏面|による|勾配|吹抜|換気|≦|≧|以上|以下|CH=|FL|仕上|ボード|パネル|基礎|延焼|居室利用|開口|手摺|※|有効|必要|建具|カット|下地|断熱|合\s*計|平面|図|詳細|ｴｱｺﾝ|エアコン|化粧台|造作|カウンター|[:：、。]/;
+// 計算書に入れない（初期値でチェックを外す）部屋
+const VENT_OFF_RE=/浴室|ユニットバス|^UB\d*$|トイレ|便所|^WC\d*$|カースペース|ガレージ|車庫|ポーチ|バルコニー|デッキ|テラス/i;
+
+// 部屋名部分（面積・括弧より前）
+function roomNamePart(s){
+  return String(s||'').replace(/[\s　]*[（(].*$/,'').replace(/[\s　]+\d[\d.\s]*$/,'')
+    .replace(/\d+\.\d+.*$/,'').trim();
+}
+function isRoomName(name){
+  const n=nj(name);
+  if(!n||n.length>16)return false;
+  if(NAME_EXCLUDE_RE.test(n))return false;
+  if(ROOM_CODE_RE.test(n))return !/^PS/i.test(n);
+  return ROOM_WORDS.some(w=>n.includes(w));
+}
+// ㎡ / 帖 の読み取り（NFKC後: ㎡→m2）
+function parseAreaText(s){
+  const n=nj(s);
+  let m=n.match(/(\d+(?:\.\d+)?)\s*(?:m2|m²|平米)/);
+  if(m){const v=+m[1];if(v>=0.3&&v<=300)return{a:v,src:'㎡'};}
+  m=n.match(/(\d+(?:\.\d+)?)\s*[帖畳]/);
+  if(m){const v=+m[1];if(v>=0.3&&v<=60)return{a:v*JO_M2,src:'帖',jo:v};}
+  return null;
+}
+// 名前のすぐ後ろの裸の小数（例「LDK 31.47 19」）
+function inlineBareSqm(s){
+  const m=nj(s).match(/^[^\d(]*?[^\d\s(]\s+(\d+\.\d{2,})(\s|$)/);
+  if(m){const v=+m[1];if(v>=0.3&&v<=300)return v;}
+  return null;
+}
+
+// 文字アイテム → 行ごとのチャンク（1文字ずつ・重ね書きを結合）
+function buildTextChunks(items){
+  const map=new Map(),uniq=[];
+  for(const it of items||[]){
+    const str=String(it.str||'').trim();
+    if(!str||it.rot==='v')continue;
+    const h=Math.max(1,it.h||10);
+    const w=it.w>0?it.w:str.length*h;
+    let arr=map.get(str);if(!arr){arr=[];map.set(str,arr);}
+    if(arr.some(d=>Math.abs(d.x-it.x)<4&&Math.abs(d.y-it.y)<4))continue; // 重ね書き
+    const o={str,x:it.x,y:it.y,h,w};arr.push(o);uniq.push(o);
   }
-  console.log('[PDF] items:',deduped.map(i=>i.str));
-
-  // ── Step2: パーサ ────────────────────────
-  // 括弧内㎡のみ（最信頼）
-  function parseSqm(t){
-    let m=t.match(/[（(]\s*(\d+\.?\d*)\s*[㎡㎡m²]/);
-    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=300)return v;}
-    // 括弧なし・小数2桁以上の㎡単独
-    m=t.match(/^(\d+\.\d{2})\s*[㎡㎡m²]$/);
-    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=300)return v;}
-    return null;
+  uniq.sort((a,b)=>a.y-b.y||a.x-b.x);
+  const rows=[];
+  for(const it of uniq){
+    let row=null;
+    for(let i=rows.length-1;i>=0&&i>=rows.length-6;i--){
+      const r=rows[i];
+      if(Math.abs(r.y-it.y)<=Math.max(1.5,Math.min(r.h,it.h)*0.3)){row=r;break;}
+    }
+    if(!row){row={y:it.y,h:it.h,items:[]};rows.push(row);}
+    row.items.push(it);
   }
-  // 帖・畳（補助）
-  function parseJo(t){
-    const m=t.match(/(\d+\.?\d*)\s*[帖畳]/);
-    if(m){const v=parseFloat(m[1]);if(v>=0.5&&v<=50)return v*1.62;}
-    return null;
+  const out=[];
+  for(const r of rows){
+    r.items.sort((a,b)=>a.x-b.x);
+    const chunks=[];let cur=null;
+    for(const it of r.items){
+      if(cur){
+        const gap=it.x-(cur.x+cur.w);
+        const lim=Math.max(cur.h,it.h)*0.6;
+        if(gap<lim&&gap>-Math.max(cur.h,it.h)){
+          cur.str+=it.str;cur.w=Math.max(cur.w,it.x+it.w-cur.x);cur.h=Math.max(cur.h,it.h);continue;
+        }
+      }
+      cur={str:it.str,x:it.x,y:it.y,h:it.h,w:it.w};chunks.push(cur);
+    }
+    chunks.forEach(c=>{c.cx=c.x+c.w/2;c.cy=c.y-c.h/2;c.n=nj(c.str);});
+    out.push(chunks);
   }
+  return out; // [[chunk,...] 行ごと]
+}
 
-  // ── Step3: 部屋名パターン ────────────────
-  const ROOM_PATS=[
-    {p:/LDK/,n:'LDK'},{p:/^LD$/,n:'LD'},{p:/^DK$/,n:'DK'},
-    {p:/洋室/,n:'洋室'},{p:/和室/,n:'和室'},{p:/主寝室/,n:'主寝室'},{p:/寝室/,n:'寝室'},
-    {p:/子供室|子ども室/,n:'子供室'},{p:/書斎/,n:'書斎'},
-    {p:/リビング/,n:'リビング'},{p:/ダイニング/,n:'ダイニング'},{p:/キッチン/,n:'キッチン'},
-    {p:/浴室|ユニットバス/,n:'浴室'},{p:/^UB$/,n:'浴室'},
-    {p:/トイレ|便所|^WC$/,n:'トイレ'},
-    {p:/洗面脱衣|脱衣洗面|洗脱/,n:'洗面脱衣'},{p:/洗面室/,n:'洗面室'},{p:/脱衣室/,n:'脱衣室'},
-    {p:/玄関/,n:'玄関'},{p:/ホール/,n:'ホール'},{p:/廊下/,n:'廊下'},{p:/納戸/,n:'納戸'},
-    {p:/収納/,n:'収納'},{p:/^CL$/,n:'CL'},{p:/^WIC$/,n:'WIC'},
-    {p:/クローゼット/,n:'クローゼット'},{p:/パントリー/,n:'パントリー'},
-  ];
-  const EXCLUDE=/換気|必要面積|有効面積|≦|≧|ｱﾝﾀﾞｰｶｯﾄ|mmｶｯﾄ|居室利用|延焼|勾配天井|吹抜|玄関框|基礎|FL-|仕上|石膏|ボード|パネル|スパイラル|以上|以下/;
+// 「1階平面図」「2F 平面詳細図」「R階 平面図」などの図面タイトル
+function findFloorTitles(rows){
+  const res=[];
+  for(const row of rows){
+    for(let i=0;i<row.length;i++){
+      const c=row[i];
+      const m=c.n.match(/^([1-9]|R|r)\s*(?:階|F)\s*(.*)$/);
+      if(!m)continue;
+      const rest=m[2]||'';
+      let ok=/^平面|^床/.test(rest);
+      if(!ok&&!rest){
+        const nx=row[i+1];
+        ok=!!(nx&&/^平/.test(nx.n)&&nx.x-(c.x+c.w)<c.h*4);
+      }
+      if(!ok)continue;
+      const f=/^[Rr]$/.test(m[1])?'L':m[1];
+      res.push({floor:f,x:c.cx,y:c.cy});
+    }
+  }
+  return res;
+}
+// 特記事項「1階CH=FL+2,419㎜」「2階 天井高 2400」
+function findCeilingHeights(rows){
+  const ch={};
+  for(const row of rows){
+    const t=row.map(c=>c.n).join(' ');
+    const re=/([1-9])\s*(?:階|F)[^0-9]{0,8}?(?:CH|天井高)\s*[=:]?\s*(?:FL\s*\+\s*)?(\d[\d,]*(?:\.\d+)?)/g;
+    let m;
+    while((m=re.exec(t))){
+      let v=parseFloat(m[2].replace(/,/g,''));
+      if(v>100)v=v/1000;
+      if(v>=1.8&&v<=6&&ch[m[1]]===undefined)ch[m[1]]=+v.toFixed(4);
+    }
+  }
+  return ch;
+}
+function floorForPoint(titles,x,y){
+  if(!titles.length)return null;
+  if(titles.length===1)return titles[0].floor;
+  let best=null,bs=Infinity;
+  for(const t of titles){
+    const dy=t.y-y; // タイトルは図の下にあることが多い
+    const s=Math.abs(t.x-x)+(dy<0?2*-dy:0.3*dy);
+    if(s<bs){bs=s;best=t.floor;}
+  }
+  return best;
+}
 
-  // ── Step4: アイテム分類 ──────────────────
-  const roomItems=[];
-  const sqmItems=[];
-  const joItems=[];
+// 1ページ分の抽出
+function extractPdfPageRooms(items,pw,ph){
+  const rows=buildTextChunks(items);
+  const titles=findFloorTitles(rows);
+  const ch=findCeilingHeights(rows);
+  const all=rows.flat();
 
-  for(const item of deduped){
-    const t=item.str;
-    if(EXCLUDE.test(t)) continue;
-
-    const sqm=parseSqm(t);
-    const jo=parseJo(t);
-    let baseName=null, displayName=null;
-
-    for(const{p,n} of ROOM_PATS){
-      if(p.test(t)){
-        baseName=n;
-        // 括弧・数字・帖・㎡の前を表示名に
-        const before=t.split(/[（(（\d]/)[0].trim();
-        displayName=before||n;
-        break;
+  // ── A) 面積表（部屋名 | 3.5884 | (2.2) が同じ行）──
+  const tableRooms=[];
+  for(const row of rows){
+    for(let i=0;i<row.length;i++){
+      const c=row[i];
+      if(!isRoomName(c.str)||roomNamePart(c.str)!==c.str.trim())continue;
+      if(parseAreaText(c.str)||inlineBareSqm(c.str)!==null)continue;
+      for(let j=i+1;j<row.length;j++){
+        const d=row[j];
+        if(d.x-(c.x+c.w)>pw*0.15)break;
+        if(isRoomName(d.str))break;
+        if(/^\d+\.\d+$/.test(d.n)){
+          const v=+d.n;
+          if(v>=0.3&&v<=300)tableRooms.push({name:c.str.trim(),areaM2:v,src:'表',x:c.cx,y:c.cy});
+          break;
+        }
       }
     }
-
-    if(baseName){
-      roomItems.push({name:displayName,baseName,hasSqm:sqm!==null,hasJo:jo!==null,
-        sqm,jo,x:item.x,y:item.y});
-    }
-    // 面積アイテム（部屋名を含まないもの）
-    if(!baseName && sqm!==null) sqmItems.push({areaM2:sqm,x:item.x,y:item.y,used:false});
-    if(!baseName && jo!==null)  joItems.push({areaM2:jo,x:item.x,y:item.y,used:false});
   }
-
-  console.log('[PDF] roomItems:',roomItems.map(r=>r.name+(r.hasSqm?' sqm='+r.sqm:r.hasJo?' jo='+r.jo:' noArea')));
-  console.log('[PDF] sqmItems:',sqmItems.map(a=>a.areaM2));
-  console.log('[PDF] joItems:',joItems.map(a=>a.areaM2));
-
-  // ── Step5: 部屋ごとに面積を決定 ─────────
-  // 優先順:
-  //   A) 同一テキストに括弧内㎡がある → 確定
-  //   B) 同一テキストに帖がある（括弧㎡なし）→ 仮確定
-  //   C) 近傍sqmItemsにマッチ（半径MATCH_R以内の最近傍）
-  //   D) 近傍joItemsにマッチ（同上）
-  //   E) 見つからない → 追加しない
-
-  const MATCH_R=Math.min(imgW,imgH)*0.18;
-
-  // sqmItemsのうち、部屋名テキストに近い（MATCH_R以内）ものを
-  // 「どの部屋が最も近いか」で事前割当てする
-  // → これにより遠い部屋がsqmを横取りするのを防ぐ
-  function claimNearest(pool, roomList, radius){
-    // pool: [{areaM2,x,y,used}]
-    // 各poolアイテムを最近傍のroomに割り当てるmap: poolIdx→roomIdx
-    const claim=new Array(pool.length).fill(-1);
-    for(let pi=0;pi<pool.length;pi++){
-      let bestRoom=-1, bestDist=radius;
-      for(let ri=0;ri<roomList.length;ri++){
-        const d=Math.hypot(pool[pi].x-roomList[ri].x, pool[pi].y-roomList[ri].y);
-        if(d<bestDist){bestDist=d;bestRoom=ri;}
+  const hasHeader=all.some(c=>/部\s*屋\s*名|室\s*名/.test(c.n));
+  const useTable=tableRooms.length>=3||(tableRooms.length>=1&&hasHeader);
+  let found=[];
+  if(useTable){
+    found=tableRooms;
+  }else{
+    // ── B) 図中ラベル（部屋名の近くの ㎡ / 帖）──
+    const names=[],areas=[];
+    for(const c of all){
+      const nameRaw=roomNamePart(c.str);
+      if(nameRaw&&isRoomName(nameRaw)){
+        const a=parseAreaText(c.str);
+        const bare=a?null:inlineBareSqm(c.str);
+        names.push({name:nameRaw,x:c.cx,y:c.cy,
+          area:a?a:(bare!==null?{a:bare,src:'㎡'}:null)});
+        continue;
       }
-      claim[pi]=bestRoom;
+      if(c.n.length>24||NAME_EXCLUDE_RE.test(c.n.replace(/[()]/g,''))||/用/.test(c.n))continue;
+      const a=parseAreaText(c.str);
+      if(!a)continue;
+      // 「ｴｱｺﾝ / 14畳」のような機器能力表記は除外
+      if(a.src==='帖'&&all.some(o=>o!==c&&/エアコン|冷暖房|暖房|冷房/.test(o.n)&&
+         Math.abs(o.cx-c.cx)<Math.max(o.w,c.w)&&c.cy-o.cy>0&&c.cy-o.cy<c.h*2.2))continue;
+      areas.push({...a,x:c.cx,y:c.cy});
     }
-    return claim;
+    const R=Math.min(pw,ph)*0.12;
+    const claimed=names.map(()=>[]);
+    areas.forEach(a=>{
+      let bi=-1,bd=R;
+      names.forEach((nm,i)=>{const d=Math.hypot(a.x-nm.x,a.y-nm.y);if(d<bd){bd=d;bi=i;}});
+      if(bi>=0)claimed[bi].push({...a,d:bd});
+    });
+    names.forEach((nm,i)=>{
+      let a=nm.area;
+      if(!a){
+        const c=claimed[i].sort((p,q)=>p.d-q.d);
+        a=c.find(z=>z.src==='㎡')||c[0]||null;
+      }
+      if(a)found.push({name:nm.name,areaM2:a.a,src:a.src,jo:a.jo,x:nm.x,y:nm.y});
+    });
   }
-
-  // sqmItemsを部屋に事前割当て
-  const sqmClaim=claimNearest(sqmItems, roomItems, MATCH_R);
-  const joClaim =claimNearest(joItems,  roomItems, MATCH_R);
-
-  const results=[];
-  const usedSqm=new Set();
-  const usedJo=new Set();
-
-  for(let ri=0;ri<roomItems.length;ri++){
-    const rm=roomItems[ri];
-
-    // A) 同一テキスト内に括弧㎡
-    if(rm.hasSqm){
-      results.push({name:rm.name,baseName:rm.baseName,areaM2:rm.sqm,
-        tatami:rm.sqm/1.62,x:rm.x,y:rm.y});
-      continue;
-    }
-
-    // C) 自分に割当てられたsqmItemを使う
-    let sqmMatch=-1;
-    for(let pi=0;pi<sqmItems.length;pi++){
-      if(usedSqm.has(pi)) continue;
-      if(sqmClaim[pi]===ri){sqmMatch=pi;break;}
-    }
-    if(sqmMatch>=0){
-      usedSqm.add(sqmMatch);
-      const a=sqmItems[sqmMatch].areaM2;
-      results.push({name:rm.name,baseName:rm.baseName,areaM2:a,
-        tatami:a/1.62,x:rm.x,y:rm.y});
-      continue;
-    }
-
-    // B) 同一テキスト内に帖
-    if(rm.hasJo){
-      results.push({name:rm.name,baseName:rm.baseName,areaM2:rm.jo,
-        tatami:rm.jo/1.62,x:rm.x,y:rm.y});
-      continue;
-    }
-
-    // D) 自分に割当てられたjoItemを使う
-    let joMatch=-1;
-    for(let pi=0;pi<joItems.length;pi++){
-      if(usedJo.has(pi)) continue;
-      if(joClaim[pi]===ri){joMatch=pi;break;}
-    }
-    if(joMatch>=0){
-      usedJo.add(joMatch);
-      const a=joItems[joMatch].areaM2;
-      results.push({name:rm.name,baseName:rm.baseName,areaM2:a,
-        tatami:a/1.62,x:rm.x,y:rm.y});
-      continue;
-    }
-    // E) 面積なし → 追加しない
-    console.log('[PDF] skip (no area):',rm.name);
+  // 階の割当て
+  found.forEach(r=>{
+    r.floor=/小屋裏|ロフト/.test(nj(r.name))?'L':floorForPoint(titles,r.x,r.y);
+  });
+  // 同じ階・同名・同面積の重複を除く
+  const uniq=[];
+  for(const r of found){
+    if(uniq.some(u=>u.floor===r.floor&&u.name===r.name&&Math.abs(u.areaM2-r.areaM2)<0.05))continue;
+    uniq.push(r);
   }
+  return{rooms:uniq,titles,ch,table:useTable};
+}
 
-  // ── Step6: 重複を除去 ────────────────────
-  // 同名（確定名含む）& 同㎡数（0.15㎡以内）または近傍で1つに
-  const DEDUP_R=Math.min(imgW,imgH)*0.30; // 座標距離（やや広め）
-  const unique=[];
-  for(const e of results){
-    const dup=unique.find(u=>
-      (u.name===e.name ||                              // 確定名が完全一致
-       u.baseName===e.baseName) && (
-        Math.abs(u.areaM2-e.areaM2)<0.15 ||           // 同㎡数
-        Math.hypot(u.x-e.x,u.y-e.y)<DEDUP_R           // 近傍
-      )
-    );
-    if(!dup) unique.push({...e});
-  }
+// ══════════════════════════════════════════
+//  PDF全ページ読込 → 部屋追加 / 換気計算書用データ
+// ══════════════════════════════════════════
+const PDFJS_ASSET='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+const PDF_SCALE=2.0;
+const VENT_FLOORS=['U','1','2','3','L'];
+const VENT_FLOOR_LABEL={U:'床下',1:'1階',2:'2階',3:'3階',L:'小屋裏'};
+const DEFAULT_CH=2.4;
+let _pdfDoc=null,_pdfFile='',_pdfPages=[],_curPage=null,_curPageNum=0;
+let floorCH={};          // {'1':2.419,...} 階ごとの天井高(m)
+let ventUnderfloor=true; // 床下行を入れる
 
-  console.log('[PDF] final:',unique.map(e=>e.name+' '+e.areaM2.toFixed(2)));
+function onCurPage(r){return !r.page||r.page===_curPage;}
+function roomFloor(r){return r.floor||'1';}
+function roomCH(r){
+  if(typeof r.ch==='number')return r.ch;
+  const f=roomFloor(r);
+  if(f==='U')return 0.5;
+  return typeof floorCH[f]==='number'?floorCH[f]:DEFAULT_CH;
+}
+function roomInc(r){return r.inc!==false;}
+function floorOrder(f){const i=VENT_FLOORS.indexOf(f);return i<0?99:i;}
 
-  if(!unique.length){
-    status('読み込み完了 — 部屋情報が検出されませんでした。手動でクリックして追加してください。');
+function pdfItemsFromText(textContent,vp){
+  return (textContent.items||[]).map(item=>{
+    const [a,b,,d,tx,ty]=item.transform;
+    const pt=vp.convertToViewportPoint(tx,ty);
+    const rot=Math.abs(a)<0.01?'v':'h';
+    return {str:item.str,x:pt[0],y:pt[1],
+      h:Math.abs((rot==='h'?d:b)*PDF_SCALE),w:(item.width||0)*PDF_SCALE,rot};
+  });
+}
+
+// 画像を差し替えるときに、前の図面の縮尺・選択を消す（部屋リストは残す）
+function resetForNewImage(){
+  pixPerMm=null;calibPts=[];detectedDimLine=null;
+  pendingRegions=[];pendingMask=null;pendingPxCount=0;
+  splitLines=[];userWalls=null;splitPt1=null;splitDragging=false;splitSnapTarget=null;
+  rectStart=rectCurrent=null;polyVerts=[];
+  _gridPitch=0;_gridShow=false;const gb=$('gridBtn');if(gb)gb.classList.remove('active');
+  tallyBar.style.display='none';pop.style.display='none';dpop.style.display='none';
+  sScaleEl.textContent='';dimResult.innerHTML='';dimResult.style.display='none';dimPxInfo.textContent='';
+}
+
+async function showPdfPage(p){
+  if(!_pdfDoc)return;
+  status(`PDF ページ ${p}/${_pdfDoc.numPages} を表示中...`);
+  const page=await _pdfDoc.getPage(p);
+  const vp=page.getViewport({scale:PDF_SCALE});
+  const tmp=document.createElement('canvas');
+  tmp.width=Math.round(vp.width);tmp.height=Math.round(vp.height);
+  await page.render({canvasContext:tmp.getContext('2d'),viewport:vp}).promise;
+  resetForNewImage();
+  _curPageNum=p;
+  _curPage=_pdfFile+'#'+p;
+  _pdfTextItems=_pdfPages[p]?_pdfPages[p].items:[];
+  buildDimChains();
+  const sel=$('pageSel');if(sel)sel.value=String(p);
+  loadImgFromDataUrl(tmp.toDataURL('image/png'),_pdfFile+' (p.'+p+')',true);
+}
+
+function updatePageSelect(){
+  const wrap=$('pageSelWrap'),sel=$('pageSel');
+  if(!wrap||!sel)return;
+  const n=_pdfDoc?_pdfDoc.numPages:0;
+  if(n<=1){wrap.style.display='none';sel.innerHTML='';return;}
+  sel.innerHTML=Array.from({length:n},(_,i)=>{
+    const p=i+1,pg=_pdfPages[p]||{};
+    const f=pg.floors&&pg.floors.length?' '+pg.floors.map(x=>VENT_FLOOR_LABEL[x]||x).join('・'):'';
+    const c=pg.roomCount?` (${pg.roomCount}室)`:'';
+    return `<option value="${p}">ページ ${p}${f}${c}</option>`;
+  }).join('');
+  sel.value=String(_curPageNum||1);
+  wrap.style.display='block';
+}
+
+// 全ページの文字を読み、部屋を追加して、部屋の多いページを表示
+async function loadPdf(file){
+  if(typeof pdfjsLib==='undefined'){
+    status('⚠ PDF.jsが読み込まれていません。ネット接続で一度ページを開いてください。');
     return;
   }
+  status('PDF読み込み中...');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try{
+    const arrayBuf=await file.arrayBuffer();
+    const pdfDoc=await pdfjsLib.getDocument({data:arrayBuf,
+      cMapUrl:PDFJS_ASSET+'cmaps/',cMapPacked:true,
+      standardFontDataUrl:PDFJS_ASSET+'standard_fonts/'}).promise;
+    _pdfDoc=pdfDoc;_pdfFile=file.name;_pdfPages=[];
+    const n=pdfDoc.numPages;
 
-  let added=0;
-  for(const e of unique){
-    rooms.push({id:Date.now()+added,name:e.name,pixels:[],
-      areaM2:e.areaM2,tatami:e.tatami,wMm:null,hMm:null,
-      ci:rooms.length,cx:Math.round(e.x),cy:Math.round(e.y),autoExtracted:true});
-    added++;
+    // 同じファイルを読み直したときは、前回の自動追加分を入れ替える
+    rooms=rooms.filter(r=>!(r.autoExtracted&&r.srcFile===file.name));
+
+    const fileFloor=(()=>{const m=nj(file.name).match(/([1-3])\s*(?:F|階)/i);return m?m[1]:null;})();
+    let best=1,bestN=-1,added=0,textItems=0;
+    const noTitlePages=[];
+    for(let p=1;p<=n;p++){
+      status(`PDF文字を読み取り中... ${p}/${n}`);
+      const page=await pdfDoc.getPage(p);
+      const vp=page.getViewport({scale:PDF_SCALE});
+      const items=pdfItemsFromText(await page.getTextContent(),vp);
+      textItems+=items.length;
+      const res=extractPdfPageRooms(items,vp.width,vp.height);
+      Object.keys(res.ch).forEach(f=>{if(floorCH[f]===undefined)floorCH[f]=res.ch[f];});
+      let floors=[...new Set(res.rooms.map(r=>r.floor).filter(Boolean))].sort((a,b)=>floorOrder(a)-floorOrder(b));
+      if(!floors.length&&res.titles.length)floors=[...new Set(res.titles.map(t=>t.floor))];
+      if(!floors.length&&fileFloor)floors=[fileFloor];
+      _pdfPages[p]={items,w:vp.width,h:vp.height,floors,roomCount:res.rooms.length};
+      if(res.rooms.length&&!res.titles.length)noTitlePages.push(p);
+      for(const e of res.rooms){
+        rooms.push({id:Date.now()+added,name:e.name,pixels:[],
+          areaM2:e.areaM2,tatami:e.areaM2/1.62,wMm:null,hMm:null,
+          ci:rooms.length,cx:Math.round(e.x),cy:Math.round(e.y),autoExtracted:true,
+          src:e.src,page:file.name+'#'+p,srcFile:file.name,
+          floor:e.floor,inc:!VENT_OFF_RE.test(nj(e.name))});
+        added++;
+      }
+      if(res.rooms.length>bestN){bestN=res.rooms.length;best=p;}
+    }
+    // 図面タイトルが無いページ: ファイル名の「1F/2階」→ ページ順 → 1階
+    noTitlePages.forEach((p,i)=>{
+      const f=fileFloor||(noTitlePages.length>1?String(Math.min(3,i+1)):'1');
+      rooms.forEach(r=>{if(r.page===file.name+'#'+p&&!r.floor)r.floor=f;});
+      const pg=_pdfPages[p];if(pg)pg.floors=[f];
+    });
+    rooms.forEach(r=>{if(r.srcFile===file.name&&!r.floor)r.floor=fileFloor||'1';});
+    rooms.forEach((r,i)=>{r.ci=i;});
+
+    updatePageSelect();
+    await showPdfPage(best);
+    renderList();
+    setTimeout(()=>{
+      if(!textItems)status('読み込み完了 — 文字の無いPDF（スキャン）です。部屋をクリックして測ってください。');
+      else if(added)status(`✓ ${added}部屋を読み取りました${n>1?`（${n}ページ）`:''}。階・天井高・計算に入れる部屋を確認してください。`);
+      else status('読み込み完了 — 部屋の面積表記が見つかりませんでした。部屋をクリックして測ってください。');
+    },300);
+  }catch(err){
+    console.error(err);
+    status('⚠ PDF読み込みエラー: '+err.message);
   }
-  renderList(); redraw();
-  status(`✓ ${added}部屋を自動検出しました。続けてキャリブレーションしてください。`);
 }
 
 function autoExtractRoomsFromFigure(){
-  if(_pdfTextItems&&_pdfTextItems.length){
-    extractRoomsFromPdfText(_pdfTextItems);
-  } else {
+  if(!_pdfTextItems||!_pdfTextItems.length)
     status('読み込み完了 — PDFを使用すると部屋を自動検出できます（JPG/PNGは手動でクリック）');
-  }
 }
+
+// 表示中ページで手測りした部屋の階（そのページの自動抽出の階を優先）
+function defaultFloorForCurrent(){
+  const same=rooms.filter(r=>r.page===_curPage&&r.floor);
+  if(same.length){
+    const cnt={};same.forEach(r=>{cnt[r.floor]=(cnt[r.floor]||0)+1;});
+    return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  }
+  const pg=_pdfPages[_curPageNum];
+  return pg&&pg.floors&&pg.floors[0]||'1';
+}
+
+// ── 換気計算書（計算書（新仕様） A〜D列）──
+function ventRows(){
+  const inc=rooms.filter(roomInc);
+  const byF={};
+  inc.forEach(r=>{const f=roomFloor(r);(byF[f]=byF[f]||[]).push(r);});
+  const floors=Object.keys(byF).sort((a,b)=>floorOrder(a)-floorOrder(b)||a.localeCompare(b));
+  const out=[];
+  if(ventUnderfloor&&byF['1']&&byF['1'].length){
+    const a=byF['1'].reduce((s,r)=>s+r.areaM2,0);
+    out.push({floor:'U',name:'床下',area:a,ch:0.5,under:true});
+  }
+  floors.forEach(f=>byF[f].forEach(r=>out.push({floor:f,name:r.name,area:r.areaM2,ch:roomCH(r)})));
+  return out;
+}
+function fmtNum(v,d=4){return String(+(+v).toFixed(d));}
+function ventTSV(){
+  let prev=null;
+  return ventRows().map(r=>{
+    const f=r.floor===prev?'':r.floor;prev=r.floor;
+    return [f,r.name,fmtNum(r.area),fmtNum(r.ch)].join('\t');
+  }).join('\n');
+}
+function copyText(t){
+  if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(t);
+  return new Promise((ok,ng)=>{
+    const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?ok():ng(new Error('copy failed'));}catch(e){ng(e);}
+    ta.remove();
+  });
+}
+function copyVentTSV(){
+  const rows=ventRows();
+  if(!rows.length){status('⚠ 計算に入れる部屋がありません');return;}
+  copyText(ventTSV()).then(
+    ()=>status(`✓ ${rows.length}行をコピーしました。換気計算書の A22 を選んで貼り付けてください。`),
+    ()=>status('⚠ コピーできませんでした。ブラウザの設定を確認してください。'));
+}
+function renderVentBox(){
+  const box=$('ventBox');if(!box)return;
+  if(!rooms.length){box.style.display='none';return;}
+  const rows=ventRows();
+  const area=rows.filter(r=>!r.under).reduce((s,r)=>s+r.area,0);
+  const vol=rows.reduce((s,r)=>s+r.area*r.ch,0);
+  const nRooms=rows.filter(r=>!r.under).length;
+  $('ventSum').innerHTML=
+    `<div><span>対象</span><b>${nRooms}室</b></div>`+
+    `<div><span>床面積</span><b>${area.toFixed(2)} ㎡</b></div>`+
+    `<div><span>気積${ventUnderfloor?'（床下込）':''}</span><b>${vol.toFixed(2)} ㎥</b></div>`+
+    `<div><span>必要換気量 ×0.5</span><b>${(vol*0.5).toFixed(2)} ㎥/h</b></div>`;
+  $('ventUnder').checked=ventUnderfloor;
+  $('ventCopyBtn').disabled=!rows.length;
+  box.style.display='block';
+}
+// 部屋リスト内の入力（階・天井高・計算対象・名前）
+function roomById(id){return rooms.find(r=>r.id===id);}
+window.ventSetInc=(id,v)=>{const r=roomById(id);if(r){r.inc=!!v;renderList();}};
+window.ventSetFloor=(id,v)=>{const r=roomById(id);if(r){r.floor=v;delete r.ch;renderList();}};
+window.ventSetCH=(id,v)=>{
+  const r=roomById(id);if(!r)return;
+  const x=parseFloat(v);
+  if(!(x>0)){delete r.ch;}
+  else{const m=x>100?x/1000:x;delete r.ch;if(Math.abs(m-roomCH(r))>1e-9)r.ch=m;}
+  renderList();
+};
+window.ventSetFloorCH=(f,v)=>{
+  const x=parseFloat(v);
+  if(x>0)floorCH[f]=x>100?x/1000:x;else delete floorCH[f];
+  renderList();
+};
+window.ventRename=id=>{
+  const r=roomById(id);if(!r)return;
+  const n=window.prompt('部屋名',r.name);
+  if(n&&n.trim()){r.name=n.trim();renderList();redraw();}
+};
 
 
 let _dimOcrOverride=null;
